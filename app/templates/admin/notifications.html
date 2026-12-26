@@ -1,0 +1,9 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="two">
+        <div class="card"><h2>Recent alerts</h2><ul class="alerts" id="alerts"></ul></div>
+        <form class="card" id="notifyForm"><h2>Send a notification</h2>
+          <label>Title<input name="title" required></label><label>Message<textarea name="message" rows="5" required></textarea></label>
+          <button class="primary">Send to all users</button><p class="msg" id="notifyMsg" role="status"></p></form>
+      </div>
+{% endblock %}

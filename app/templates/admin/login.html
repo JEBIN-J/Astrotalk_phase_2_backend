@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Login | AstroTalk Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin/admin.css') }}">
+</head>
+<body>
+{% include "admin/_icons.html" %}
+<section id="login">
+  <div class="navy"><svg class="hills"><use href="#hills"/></svg>
+    <div class="logo"><svg><use href="#logo"/></svg><b>Astro<em>Talk</em></b><span>Astrology Platform</span></div></div>
+  <form id="loginForm">
+    <h1>Admin login</h1>
+    <p class="muted">Sign in to open the dashboard.</p>
+    <label>Username<input name="username" autocomplete="username" required autofocus></label>
+    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Log in</button>
+    <p class="msg" id="loginMsg" role="status"></p>
+  </form>
+</section>
+<script src="{{ url_for('static', filename='admin/admin.js') }}"></script>
+</body>
+</html>

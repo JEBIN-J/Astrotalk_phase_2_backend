@@ -1,0 +1,11 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="stats" id="aiStats"></div><div class="two">
+        <form class="card" id="aiForm"><h2>AI Consultation</h2>
+          <label>Question<textarea name="question" rows="4" required></textarea></label>
+          <p class="muted" id="aiChart" style="margin-bottom:14px"></p>
+          <button class="primary">Ask</button><p class="msg" id="aiMsg" role="status"></p></form>
+        <div class="card answer" id="aiOut"><p class="muted">The answer appears here.</p></div>
+      </div>
+<div class="card pad" style="margin-top:14px"><h2>Questions asked in the app</h2><div class="feed" data-feed="group=ai"></div></div>
+{% endblock %}

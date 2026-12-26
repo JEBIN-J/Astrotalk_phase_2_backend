@@ -713,7 +713,7 @@ def generate_jaimini_chart(
 
     # 9. Missing Sub-engines
     jaimini_yogas = calculate_jaimini_yogas(planets, chara_karakas)
-    special_lagnas = calculate_special_lagnas(kundli)
+    special_lagnas = kundli.get("special_lagnas") or calculate_special_lagnas(kundli)
     karakamsha_analysis = calculate_karakamsha_analysis(karakamsha, planets)
     
     # 10. Jaimini Transits (generate Kundli for today)

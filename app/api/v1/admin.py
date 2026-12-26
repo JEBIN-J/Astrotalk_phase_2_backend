@@ -1,62 +1,124 @@
-"""Flask Admin Panel Blueprint."""
-from flask import Blueprint, jsonify
+"""Flask Admin Panel Blueprint. Everything except login needs a signed-in admin."""
+import hmac
+
+from flask import Blueprint, current_app, jsonify, request, session
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+
+from app.core.config import config
+from app.services import astrologer_service, usage_service
 
 admin_bp = Blueprint('admin', __name__)
+SESSION_SECONDS = 12 * 3600
+
+
+def _tokens():
+    return URLSafeTimedSerializer(current_app.secret_key, salt="admin-token")
+
+
+def is_admin():
+    """True for the website's session cookie or the Flutter admin's bearer token."""
+    if session.get("admin"):
+        return True
+    token = request.headers.get("Authorization", "").removeprefix("Bearer ")
+    try:
+        return bool(token) and _tokens().loads(token, max_age=SESSION_SECONDS) == "admin"
+    except BadSignature:
+        return False
+
+
+@admin_bp.before_request
+def require_admin():
+    if request.method != "OPTIONS" and request.endpoint != "admin.admin_login" and not is_admin():
+        return jsonify({"status": "error", "message": "Please log in as admin"}), 401
+
 
 @admin_bp.route("/login", methods=["POST"])
 def admin_login():
     """Authenticate admin user."""
-    from flask import request
-    
-    data = request.get_json()
-    if not data:
-        return jsonify({"status": "error", "message": "Missing credentials"}), 400
-        
-    username = data.get("username")
-    password = data.get("password")
-    
-    if username == "admin" and password == "admin123":
-        return jsonify({"status": "success", "message": "Login successful"})
-    else:
+    data = request.get_json(silent=True) or {}
+    matches = [hmac.compare_digest(str(data.get(key, "")).encode(), expected.encode())
+               for key, expected in (("username", config.ADMIN_USERNAME), ("password", config.ADMIN_PASSWORD))]
+    if not all(matches):
         return jsonify({"status": "error", "message": "Invalid username or password"}), 401
+    session.clear()
+    session["admin"] = True
+    session.permanent = True
+    return jsonify({"status": "success", "message": "Login successful", "access_token": _tokens().dumps("admin")})
+
+
+@admin_bp.route("/logout", methods=["POST"])
+def admin_logout():
+    session.clear()
+    return jsonify({"status": "success"})
+
 
 @admin_bp.route("/stats", methods=["GET"])
 def get_admin_stats():
-    """Retrieve high-level dashboard statistics."""
-    return jsonify({
-        "total_users": 15420,
-        "active_subscribers": 3205,
-        "daily_active_users": 1850,
-        "total_revenue": "$45,200",
-        "recent_signups": 125,
-        "ai_calls_made": 8940,
-        "kundli_generated": 24500
-    })
+    """Dashboard figures, calculated from recorded app usage."""
+    return jsonify(usage_service.stats())
+
 
 @admin_bp.route("/users", methods=["GET"])
-def get_recent_users():
-    """Retrieve list of recent users."""
-    return jsonify([
-        {"id": "u_1", "name": "Rahul Sharma", "email": "rahul@example.com", "status": "Pro", "joined": "2026-08-01"},
-        {"id": "u_2", "name": "Priya Singh", "email": "priya@example.com", "status": "Free", "joined": "2026-08-10"},
-        {"id": "u_3", "name": "Amit Kumar", "email": "amit@example.com", "status": "Pro", "joined": "2026-07-15"}
-    ])
+def get_users():
+    """Everyone who has used the app, most recently active first."""
+    return jsonify(usage_service.users())
+
+
+@admin_bp.route("/users/<int:user_id>", methods=["GET"])
+def get_user(user_id):
+    user = usage_service.user_detail(user_id)
+    return jsonify(user) if user else (jsonify({"status": "error", "message": "User not found"}), 404)
+
+
+@admin_bp.route("/analytics", methods=["GET"])
+def get_analytics():
+    days = request.args.get("days", 30, type=int)
+    return jsonify(usage_service.analytics(max(1, min(days, 365))))
+
+
+@admin_bp.route("/activity", methods=["GET"])
+def get_activity():
+    """What people did in the app, newest first."""
+    a = request.args
+    return jsonify(usage_service.activity(a.get("user", type=int), a.get("section"), a.get("group"),
+                                          a.get("before", type=int), a.get("limit", 30, type=int)))
+
+
+@admin_bp.route("/astrologers", methods=["GET"])
+def get_astrologers():
+    """Every astrologer, newest first."""
+    return jsonify(astrologer_service.everyone())
+
+
+@admin_bp.route("/astrologers", methods=["POST"])
+@admin_bp.route("/astrologers/<int:astrologer_id>", methods=["PUT"])
+def save_astrologer(astrologer_id=None):
+    try:
+        saved = astrologer_service.save(request.get_json(silent=True), astrologer_id)
+    except ValueError as e:
+        return jsonify({"status": "error", "message": str(e)}), 400
+    if saved is None:
+        return jsonify({"status": "error", "message": "Astrologer not found"}), 404
+    return jsonify({"status": "success", "id": saved}), 200 if astrologer_id else 201
+
+
+@admin_bp.route("/astrologers/<int:astrologer_id>", methods=["DELETE"])
+def delete_astrologer(astrologer_id):
+    if not astrologer_service.delete(astrologer_id):
+        return jsonify({"status": "error", "message": "Astrologer not found"}), 404
+    return jsonify({"status": "success"})
+
 
 @admin_bp.route("/notifications/send", methods=["POST"])
 def send_notification():
     """Send a push notification to all users."""
-    from flask import request
-    
-    data = request.get_json()
+    data = request.get_json(silent=True)
     if not data or not data.get("title") or not data.get("message"):
         return jsonify({"status": "error", "message": "Title and message are required"}), 400
-        
-    title = data.get("title")
-    message = data.get("message")
-    
+
     # Here you would typically integrate with Firebase Cloud Messaging (FCM) or APNS
     # For now, we mock the success response.
     return jsonify({
-        "status": "success", 
-        "message": f"Successfully broadcasted '{title}' to all users!"
+        "status": "success",
+        "message": f"Successfully broadcasted '{data['title']}' to all users!"
     })

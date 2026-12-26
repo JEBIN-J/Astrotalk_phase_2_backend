@@ -17,6 +17,11 @@ class Config:
     ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", 60 * 24 * 7))  # 7 days
     CORS_ORIGINS: list = ["*"]
     API_V1_STR: str = "/api/v1"
+    # Admin panel login. Set ADMIN_PASSWORD in .env before anyone else can reach the server.
+    ADMIN_USERNAME: str = os.getenv("ADMIN_USERNAME", "admin")
+    ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "admin123")
+    # App usage and user details. Personal data: keep it out of git.
+    USAGE_DB_PATH: str = os.getenv("USAGE_DB_PATH", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "private", "usage.db"))
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 
 

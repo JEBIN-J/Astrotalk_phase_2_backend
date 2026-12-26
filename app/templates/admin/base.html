@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ page.title }} | AstroTalk Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin/admin.css') }}">
+</head>
+<body>
+{% include "admin/_icons.html" %}
+<div id="panel">
+  <aside class="navy">
+    <svg class="hills" aria-hidden="true"><use href="#hills"/></svg>
+    <div class="logo"><svg aria-hidden="true"><use href="#logo"/></svg><b>Astro<em>Talk</em></b><span>Astrology Platform</span></div>
+    <nav id="nav" aria-label="Main">
+      {% for p in pages %}
+      {% if p.id == "settings" %}
+      <a href="/apidocs/" title="API Docs" target="_blank" rel="noopener"><svg class="i" aria-hidden="true"><use href="#code"/></svg><span>API Docs</span></a>
+      {% endif %}
+      <a href="{{ p.url }}" title="{{ p.title }}"{% if p.id == page.id %} aria-current="page"{% endif %}><svg class="i{% if p.id in ("dashboard", "analytics") %} f{% endif %}" aria-hidden="true"><use href="#{{ p.icon }}"/></svg><span>{{ p.title }}</span>{% if p.id == "notifications" %}<span class="badge" id="badge" hidden></span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+  </aside>
+  <div>
+    <header>
+      <button class="ibtn" id="burger" aria-label="Toggle menu"><svg class="i"><use href="#lines"/></svg></button>
+      <div class="search"><svg class="i" aria-hidden="true"><use href="#find"/></svg>
+        <input id="q" type="search" placeholder="Search users, reports..." aria-label="Search users and pages" autocomplete="off">
+        <div class="menu" id="found" hidden></div></div>
+      <div class="pill date"><svg class="i" aria-hidden="true"><use href="#cal"/></svg><span id="today"></span></div>
+      <a class="ibtn" href="/notifications" aria-label="Notifications"><svg class="i"><use href="#bell"/></svg><span class="dot" id="dot" hidden></span></a>
+      <button class="me" id="me" aria-label="Account menu"><span class="av">AT</span><svg class="i" style="width:16px"><use href="#down"/></svg></button>
+    </header>
+    <main>
+      <div class="head"><div><h1>{{ page.title }}</h1><p class="muted">{{ page.subtitle }}</p></div>{% block actions %}{% endblock %}</div>
+      <p class="msg error" id="loadMsg" role="status" style="margin:0 0 12px"></p>
+
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+<div class="menu" id="menu" hidden></div>
+
+<script src="{{ url_for('static', filename='admin/admin.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

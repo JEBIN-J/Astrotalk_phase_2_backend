@@ -66,6 +66,43 @@ def calculate_julian_day(year: int, month: int, day: int, hour_utc: float) -> fl
     return jd
 
 
+# ---------------------------------------------------------------------------
+# Sunrise: ONE definition for the whole backend.
+# Apparent sunrise = upper limb of the Sun on the horizon WITH atmospheric
+# refraction (Swiss Ephemeris default, the convention used by Drik Panchang /
+# AstroSage style Panchangs). Previously Upagrahas used disc-centre without
+# refraction, Special Lagnas used disc-centre with refraction and Panchang used
+# upper limb, so Gulika/Mandi/Pranapada/Hora-Ghati Lagna did not agree with the
+# app's own sunrise time.
+# ---------------------------------------------------------------------------
+SUNRISE_FLAGS = 0
+
+
+def get_vedic_day_bounds(jd_ut: float, longitude: float, latitude: float) -> Tuple[float, float, float]:
+    """Return (sunrise_jd, sunset_jd, next_sunrise_jd) in UT for the Vedic day
+    (sunrise -> next sunrise) that contains jd_ut.
+
+    The search starts 36h before jd_ut and walks forward, so it is independent
+    of the time zone (the old code searched from 00:00 UT of the civil date,
+    which picks the wrong sunrise for births between local midnight and
+    00:00 UT, e.g. before 05:30 IST)."""
+    geopos = (longitude, latitude, 0.0)
+    rise_flags = swe.CALC_RISE | SUNRISE_FLAGS
+    sunrise = swe.rise_trans(jd_ut - 1.5, swe.SUN, rise_flags, geopos)[1][0]
+    next_sunrise = swe.rise_trans(sunrise + 0.01, swe.SUN, rise_flags, geopos)[1][0]
+    while next_sunrise <= jd_ut:
+        sunrise = next_sunrise
+        next_sunrise = swe.rise_trans(sunrise + 0.01, swe.SUN, rise_flags, geopos)[1][0]
+    sunset = swe.rise_trans(sunrise, swe.SUN, swe.CALC_SET | SUNRISE_FLAGS, geopos)[1][0]
+    return sunrise, sunset, next_sunrise
+
+
+def vedic_day_civil_date(sunrise_jd: float, timezone: float) -> datetime:
+    """Local civil date on which the given sunrise occurs (defines the Vaara / weekday)."""
+    y, m, d, _ = swe.revjul(sunrise_jd + timezone / 24.0)
+    return datetime(y, m, d)
+
+
 SWE_AYANAMSA_MODES = {
     # Standard Vedic & KP sidereal systems
     "LAHIRI": swe.SIDM_LAHIRI,
@@ -110,7 +147,11 @@ def calculate_lahiri_ayanamsa(jd: float, ayanamsa_key: str = "LAHIRI", custom_de
             mode, is_sidereal = set_swisseph_sidereal_mode(norm)
             if not is_sidereal:
                 return 0.0
-            return float(swe.get_ayanamsa_ut(jd))
+            # True ayanamsa (includes nutation). Every caller subtracts this from
+            # tropical positions/cusps, which are referred to the true equinox of
+            # date; get_ayanamsa_ut() returns the MEAN ayanamsa and left an
+            # 8-15 arcsec nutation error in every planet, cusp and lagna.
+            return float(swe.get_ayanamsa_ex_ut(jd, swe.FLG_SWIEPH)[1])
         
     # Pure Python fallback (Lahiri approximation)
     t = (jd - 2451545.0) / 36525.0
@@ -448,20 +489,8 @@ def calculate_upagrahas(
     hour_ut = birth_dt.hour - timezone + birth_dt.minute/60.0 + birth_dt.second/3600.0
     if SWISSEPH_AVAILABLE and swe is not None:
         jd_ut_birth = swe.julday(birth_dt.year, birth_dt.month, birth_dt.day, hour_ut)
-        geopos = (longitude, latitude, 0.0)
-        jd_ut_start = swe.julday(birth_dt.year, birth_dt.month, birth_dt.day, 0.0)
-        res_rise = swe.rise_trans(jd_ut_start, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-        sunrise_jd = res_rise[1][0]
-        if jd_ut_birth < sunrise_jd:
-            res_rise = swe.rise_trans(jd_ut_start - 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-            sunrise_jd = res_rise[1][0]
-            adjusted_dt = birth_dt - timedelta(days=1)
-        else:
-            adjusted_dt = birth_dt
-        res_set = swe.rise_trans(sunrise_jd, swe.SUN, swe.CALC_SET | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-        sunset_jd = res_set[1][0]
-        res_rise_next = swe.rise_trans(sunset_jd, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-        next_sunrise_jd = res_rise_next[1][0]
+        sunrise_jd, sunset_jd, next_sunrise_jd = get_vedic_day_bounds(jd_ut_birth, longitude, latitude)
+        adjusted_dt = vedic_day_civil_date(sunrise_jd, timezone)
     else:
         jd_ut_birth = calculate_julian_day(birth_dt.year, birth_dt.month, birth_dt.day, hour_ut)
         sunrise_ut = 6.0 - timezone
@@ -815,32 +844,32 @@ def calculate_arudhas_and_special_lagnas(
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     """
     Calculate 12 Arudha Padas (AL, UL, A1-A12) with Parashara Exception Rules,
-    and Special Lagnas (Hora Lagna, Ghati Lagna, Bhava Lagna, Sree Lagna, Indu Lagna).
+    and Special Lagnas / Mathematical Sphutas (Hora Lagna, Ghati Lagna, Bhava Lagna,
+    Vighati Lagna, Varnada Lagna, Sree Lagna, Pranapada Lagna, Indu Lagna, Bhrigu Bindu,
+    Beeja Sphuta, Kshetra Sphuta, Yogi Point, Saha Yogi, Ava Yogi, 22nd Drekkana,
+    64th Navamsa, Dagdha Rashis) with authentic classical Vedic algorithms and predictions.
     """
     planet_deg_map = {}
     for p in planets_list:
         p_name = p.get("planet_name_simple", p.get("name", "").split(" ")[0])
         if "degree_decimal" in p:
-            if "absolute_degree" in p:
+            if p.get("absolute_degree") is not None:
                 planet_deg_map[p_name] = p["absolute_degree"]
             elif "sign_index" in p:
                 planet_deg_map[p_name] = (p["sign_index"] - 1) * 30.0 + (p["degree_decimal"] % 30.0)
+            else:
+                planet_deg_map[p_name] = p["degree_decimal"]
     
     arudha_padas = calculate_arudha_padas_for_chart(asc_deg, asc_sign_idx, planets_list)
 
-    # Special Lagnas & Mathematical Sphutas
+    # Astronomical calculations for Apparent Sunrise, Sunset, and Day/Night duration
     hour_ut = birth_dt.hour - timezone + birth_dt.minute/60.0 + birth_dt.second/3600.0
     if SWISSEPH_AVAILABLE and swe is not None:
         jd_ut_birth = swe.julday(birth_dt.year, birth_dt.month, birth_dt.day, hour_ut)
-        jd_ut_start = swe.julday(birth_dt.year, birth_dt.month, birth_dt.day, 0.0)
-        geopos = (longitude, latitude, 0.0)
-        flags = swe.CALC_RISE | swe.BIT_NO_REFRACTION | swe.BIT_DISC_CENTER
-        res_rise = swe.rise_trans(jd_ut_start, swe.SUN, flags, geopos)
-        sunrise_jd_ut = res_rise[1][0]
-        if jd_ut_birth < sunrise_jd_ut:
-            jd_ut_yesterday = jd_ut_start - 1.0
-            res_rise = swe.rise_trans(jd_ut_yesterday, swe.SUN, flags, geopos)
-            sunrise_jd_ut = res_rise[1][0]
+        # Same sunrise definition as Upagrahas / Panchang (see SUNRISE_FLAGS)
+        sunrise_jd_ut, sunset_jd_ut, _ = get_vedic_day_bounds(jd_ut_birth, longitude, latitude)
+        is_night = (jd_ut_birth > sunset_jd_ut) or (jd_ut_birth < sunrise_jd_ut)
+        
         time_from_sun = (jd_ut_birth - sunrise_jd_ut) * 24.0
         sun_sunrise_tropical = swe.calc_ut(sunrise_jd_ut, swe.SUN, swe.FLG_SWIEPH)[0][0]
         sun_sunrise_deg = (sun_sunrise_tropical - ayanamsa) % 360.0
@@ -850,8 +879,15 @@ def calculate_arudhas_and_special_lagnas(
         sunrise_jd_ut = calculate_julian_day(birth_dt.year, birth_dt.month, birth_dt.day, sunrise_ut)
         if jd_ut_birth < sunrise_jd_ut:
             sunrise_jd_ut -= 1.0
+        sunset_jd_ut = sunrise_jd_ut + (12.0 / 24.0)
+        is_night = (jd_ut_birth > sunset_jd_ut) or (jd_ut_birth < sunrise_jd_ut)
         time_from_sun = (jd_ut_birth - sunrise_jd_ut) * 24.0
         sun_sunrise_deg = sun_deg
+
+    sign_lords = {
+        1: "Mars", 2: "Venus", 3: "Mercury", 4: "Moon", 5: "Sun", 6: "Mercury",
+        7: "Venus", 8: "Mars", 9: "Jupiter", 10: "Saturn", 11: "Saturn", 12: "Jupiter"
+    }
 
     def get_lagna_details(deg):
         deg = deg % 360.0
@@ -861,66 +897,156 @@ def calculate_arudhas_and_special_lagnas(
 
     special_lagnas = []
 
-    # 1. Bhava Lagna (BL)
+    # 1. Bhava Lagna (BL) - 15 degrees per hour
     bl_deg = (sun_sunrise_deg + (time_from_sun * 15.0)) % 360.0
     bl_idx, bl_sign, bl_deg, bl_nak, bl_pada, bl_nl = get_lagna_details(bl_deg)
-    special_lagnas.append({"name": "Bhava Lagna (BL)", "sanskrit": "भाव लग्न", "sign": bl_sign, "sign_index": bl_idx, "degree_formatted": format_degree_short(bl_deg), "degree_decimal": round(bl_deg, 4), "nakshatra": bl_nak, "pada": bl_pada, "nakshatra_lord": bl_nl})
+    special_lagnas.append({
+        "name": "Bhava Lagna (BL)",
+        "code": "BL",
+        "sign": bl_sign,
+        "sign_index": bl_idx,
+        "degree_formatted": format_degree_short(bl_deg),
+        "degree_decimal": round(bl_deg, 4),
+        "nakshatra": bl_nak,
+        "pada": bl_pada,
+        "nakshatra_lord": bl_nl,
+        "significance": "Physical body, vitality, overall worldly status and constitution.",
+        "prediction": f"Bhava Lagna in {bl_sign} ({bl_nak} Pada {bl_pada}) strengthens constitution and stabilizes core vitality under {bl_nl}."
+    })
 
-    # 2. Hora Lagna (HL)
+    # 2. Hora Lagna (HL) - 30 degrees per hour (1 sign per hour)
     hl_deg = (sun_sunrise_deg + (time_from_sun * 30.0)) % 360.0
     hl_idx, hl_sign, hl_deg, hl_nak, hl_pada, hl_nl = get_lagna_details(hl_deg)
-    special_lagnas.append({"name": "Hora Lagna (HL)", "sanskrit": "होरा लग्न", "sign": hl_sign, "sign_index": hl_idx, "degree_formatted": format_degree_short(hl_deg), "degree_decimal": round(hl_deg, 4), "nakshatra": hl_nak, "pada": hl_pada, "nakshatra_lord": hl_nl})
+    special_lagnas.append({
+        "name": "Hora Lagna (HL)",
+        "code": "HL",
+        "sign": hl_sign,
+        "sign_index": hl_idx,
+        "degree_formatted": format_degree_short(hl_deg),
+        "degree_decimal": round(hl_deg, 4),
+        "nakshatra": hl_nak,
+        "pada": hl_pada,
+        "nakshatra_lord": hl_nl,
+        "significance": "Wealth accumulation, liquid resources, financial prosperity and fortune.",
+        "prediction": f"Hora Lagna placed in {hl_sign} ruled by {sign_lords.get(hl_idx, '')} governs financial stability and liquid asset growth."
+    })
 
-    # 3. Ghati Lagna (GL)
+    # 3. Ghati Lagna (GL) - 75 degrees per hour (1 sign per Ghati of 24 minutes)
     gl_deg = (sun_sunrise_deg + (time_from_sun * 75.0)) % 360.0
     gl_idx, gl_sign, gl_deg, gl_nak, gl_pada, gl_nl = get_lagna_details(gl_deg)
-    special_lagnas.append({"name": "Ghati Lagna (GL)", "sanskrit": "घटी लग्न", "sign": gl_sign, "sign_index": gl_idx, "degree_formatted": format_degree_short(gl_deg), "degree_decimal": round(gl_deg, 4), "nakshatra": gl_nak, "pada": gl_pada, "nakshatra_lord": gl_nl})
+    special_lagnas.append({
+        "name": "Ghati Lagna (GL)",
+        "code": "GL",
+        "sign": gl_sign,
+        "sign_index": gl_idx,
+        "degree_formatted": format_degree_short(gl_deg),
+        "degree_decimal": round(gl_deg, 4),
+        "nakshatra": gl_nak,
+        "pada": gl_pada,
+        "nakshatra_lord": gl_nl,
+        "significance": "Power, authority, high rank, public eminence, leadership and renown.",
+        "prediction": f"Ghati Lagna situated in {gl_sign} ({gl_nak}) indicates authority, elevation in professional standing, and leadership potential through {gl_nl}."
+    })
 
-    # 4. Vighati Lagna (VGL) - 4500 degrees per hour
-    vgl_deg = (sun_sunrise_deg + (time_from_sun * 4500.0)) % 360.0
+    # 4. Vighati Lagna (VGL) - 1 sign per Vighati (24 seconds) counted from Lagna
+    vighatis_total = time_from_sun * 150.0
+    vgl_deg = (asc_deg + (vighatis_total % 12.0) * 30.0 + (vighatis_total - int(vighatis_total)) * 30.0) % 360.0
     vgl_idx, vgl_sign, vgl_deg, vgl_nak, vgl_pada, vgl_nl = get_lagna_details(vgl_deg)
-    special_lagnas.append({"name": "Vighati Lagna (VGL)", "sanskrit": "विघटी लग्न", "sign": vgl_sign, "sign_index": vgl_idx, "degree_formatted": format_degree_short(vgl_deg), "degree_decimal": round(vgl_deg, 4), "nakshatra": vgl_nak, "pada": vgl_pada, "nakshatra_lord": vgl_nl})
+    special_lagnas.append({
+        "name": "Vighati Lagna (VGL)",
+        "code": "VGL",
+        "sign": vgl_sign,
+        "sign_index": vgl_idx,
+        "degree_formatted": format_degree_short(vgl_deg),
+        "degree_decimal": round(vgl_deg, 4),
+        "nakshatra": vgl_nak,
+        "pada": vgl_pada,
+        "nakshatra_lord": vgl_nl,
+        "significance": "Minute pranic life force, instantaneous mental-emotional reaction and sub-minute vitality.",
+        "prediction": f"Vighati Lagna in {vgl_sign} fine-tunes biological rhythms and instinctual responsiveness."
+    })
 
-    # 5. Varnada Lagna (VL)
-    # If Lagna is odd, count direct from Aries. If even, count reverse from Pisces.
+    # 5. Varnada Lagna (VL) - Jaimini Sutras (1.4.1 - 1.4.10) & BPHS
     asc_is_odd = asc_sign_idx % 2 != 0
     hl_is_odd = hl_idx % 2 != 0
-    asc_dist = asc_sign_idx if asc_is_odd else (13 - asc_sign_idx)
-    hl_dist = hl_idx if hl_is_odd else (13 - hl_idx)
-    vl_count = (asc_dist + hl_dist) % 12
-    if vl_count == 0: vl_count = 12
-    vl_sign_idx = vl_count if asc_is_odd else (13 - vl_count)
-    vl_deg = ((vl_sign_idx - 1) * 30.0 + (asc_deg % 30.0)) % 360.0
+    dL = asc_sign_idx if asc_is_odd else (13 - asc_sign_idx)
+    dHL = hl_idx if hl_is_odd else (13 - hl_idx)
+    angL = asc_deg if asc_is_odd else ((12 - asc_sign_idx) * 30.0 + (30.0 - (asc_deg % 30.0)))
+    angHL = ((hl_idx - 1) * 30.0 + (hl_deg % 30.0)) if hl_is_odd else ((12 - hl_idx) * 30.0 + (30.0 - (hl_deg % 30.0)))
+    if asc_is_odd == hl_is_odd:
+        dVL = (dL + dHL) % 12
+        angVL = (angL + angHL) % 360.0
+    else:
+        dVL = abs(dL - dHL) % 12
+        angVL = abs(angL - angHL) % 360.0
+    if dVL == 0:
+        dVL = 12
+    vl_sign_idx = dVL if asc_is_odd else (13 - dVL)
+    vl_deg = ((vl_sign_idx - 1) * 30.0 + (angVL % 30.0)) % 360.0
     vl_idx, vl_sign, vl_deg, vl_nak, vl_pada, vl_nl = get_lagna_details(vl_deg)
-    special_lagnas.append({"name": "Varnada Lagna (VL)", "sanskrit": "वर्णद लग्न", "sign": vl_sign, "sign_index": vl_idx, "degree_formatted": format_degree_short(vl_deg), "degree_decimal": round(vl_deg, 4), "nakshatra": vl_nak, "pada": vl_pada, "nakshatra_lord": vl_nl})
+    special_lagnas.append({
+        "name": "Varnada Lagna (VL)",
+        "code": "VL",
+        "sign": vl_sign,
+        "sign_index": vl_idx,
+        "degree_formatted": format_degree_short(vl_deg),
+        "degree_decimal": round(vl_deg, 4),
+        "nakshatra": vl_nak,
+        "pada": vl_pada,
+        "nakshatra_lord": vl_nl,
+        "significance": "Social duty, professional vocation, status, longevity and socioeconomic sustenance.",
+        "prediction": f"Varnada Lagna in {vl_sign} ({vl_nak} Pada {vl_pada}) reveals career longevity, socio-professional strength, and fruitful vocational alliances."
+    })
 
-    # 6. Sree Lagna (SL)
-    sl_deg = (asc_deg + (moon_deg % (360.0 / 27.0)) * 27.0) % 360.0
+    # 6. Sree Lagna (SL) - BPHS Ch. 4 Slokas 7-8
+    nak_span = 360.0 / 27.0
+    moon_nak_deg = moon_deg % nak_span
+    sl_deg = (asc_deg + (moon_nak_deg / nak_span) * 360.0) % 360.0
     sl_idx, sl_sign, sl_deg, sl_nak, sl_pada, sl_nl = get_lagna_details(sl_deg)
-    special_lagnas.append({"name": "Sree Lagna (SL)", "sanskrit": "श्री लग्न", "sign": sl_sign, "sign_index": sl_idx, "degree_formatted": format_degree_short(sl_deg), "degree_decimal": round(sl_deg, 4), "nakshatra": sl_nak, "pada": sl_pada, "nakshatra_lord": sl_nl})
+    special_lagnas.append({
+        "name": "Sree Lagna (SL)",
+        "code": "SL",
+        "sign": sl_sign,
+        "sign_index": sl_idx,
+        "degree_formatted": format_degree_short(sl_deg),
+        "degree_decimal": round(sl_deg, 4),
+        "nakshatra": sl_nak,
+        "pada": sl_pada,
+        "nakshatra_lord": sl_nl,
+        "significance": "Grace of Goddess Lakshmi, sustained wealth accumulation, marital fortune and material prosperity.",
+        "prediction": f"Sree Lagna in {sl_sign} ({sl_nak}) governed by {sl_nl} promises enduring wealth stability and material grace through diligent endeavors."
+    })
 
-    # 7. Pranapada Lagna (PL)
+    # 7. Pranapada Lagna (PL) - BPHS Ch. 4 Slokas 9-11
     vighatis_elapsed = time_from_sun * 150.0
-    base_x = (vighatis_elapsed / 15.0) * 30.0
+    base_motion = (vighatis_elapsed * 2.0) % 360.0
     sun_sign_idx = int(sun_sunrise_deg // 30) + 1
     sun_modality = sun_sign_idx % 3
+    # Movable = 0, Fixed = 240 (9th from Sun), Dual = 120 (5th from Sun)
     offset = 0.0 if sun_modality == 1 else (240.0 if sun_modality == 2 else 120.0)
-    pl_deg = (sun_sunrise_deg + base_x + offset) % 360.0
+    # Night birth correction: Add 6 signs (180 deg) if born during the night (BPHS Ch. 4 Sloka 11)
+    night_offset = 180.0 if is_night else 0.0
+    pl_deg = (sun_sunrise_deg + offset + base_motion + night_offset) % 360.0
     pl_idx, pl_sign, pl_deg, pl_nak, pl_pada, pl_nl = get_lagna_details(pl_deg)
-    special_lagnas.append({"name": "Pranapada Lagna (PL)", "sanskrit": "प्राणपद लग्न", "sign": pl_sign, "sign_index": pl_idx, "degree_formatted": format_degree_short(pl_deg), "degree_decimal": round(pl_deg, 4), "nakshatra": pl_nak, "pada": pl_pada, "nakshatra_lord": pl_nl})
+    special_lagnas.append({
+        "name": "Pranapada Lagna (PL)",
+        "code": "PL",
+        "sign": pl_sign,
+        "sign_index": pl_idx,
+        "degree_formatted": format_degree_short(pl_deg),
+        "degree_decimal": round(pl_deg, 4),
+        "nakshatra": pl_nak,
+        "pada": pl_pada,
+        "nakshatra_lord": pl_nl,
+        "significance": "Life breath, pranic flow, vital longevity and spiritual soul-body coordination.",
+        "prediction": f"Pranapada Lagna in {pl_sign} ({pl_nak}) confirms harmonious pranic balance and vital resilience."
+    })
 
     # 8. Indu Lagna (IL) - For wealth
-    # Rule: Kala points of 9th lord from Lagna + Kala points of 9th lord from Moon
-    sign_lords = {
-        1: "Mars", 2: "Venus", 3: "Mercury", 4: "Moon", 5: "Sun", 6: "Mercury",
-        7: "Venus", 8: "Mars", 9: "Jupiter", 10: "Saturn", 11: "Saturn", 12: "Jupiter"
-    }
-    
     kala_points = {
         "Sun": 30, "Moon": 16, "Mars": 6, "Mercury": 8,
         "Jupiter": 10, "Venus": 12, "Saturn": 1
     }
-    
     ninth_lord_lagna = sign_lords[((asc_sign_idx - 1 + 8) % 12) + 1]
     moon_sign_idx = int(moon_deg // 30) + 1
     ninth_lord_moon = sign_lords[((moon_sign_idx - 1 + 8) % 12) + 1]
@@ -929,66 +1055,227 @@ def calculate_arudhas_and_special_lagnas(
     indu_sign_idx = ((moon_sign_idx - 1 + (indu_offset if indu_offset > 0 else 12) - 1) % 12) + 1
     indu_deg = ((indu_sign_idx - 1) * 30.0 + (moon_deg % 30.0)) % 360.0
     indu_idx, indu_sign, indu_deg, indu_nak, indu_pada, indu_nl = get_lagna_details(indu_deg)
-    special_lagnas.append({"name": "Indu Lagna (IL)", "sanskrit": "इन्दु लग्न", "sign": indu_sign, "sign_index": indu_idx, "degree_formatted": format_degree_short(indu_deg), "degree_decimal": round(indu_deg, 4), "nakshatra": indu_nak, "pada": indu_pada, "nakshatra_lord": indu_nl})
+    special_lagnas.append({
+        "name": "Indu Lagna (IL)",
+        "code": "IL",
+        "sign": indu_sign,
+        "sign_index": indu_idx,
+        "degree_formatted": format_degree_short(indu_deg),
+        "degree_decimal": round(indu_deg, 4),
+        "nakshatra": indu_nak,
+        "pada": indu_pada,
+        "nakshatra_lord": indu_nl,
+        "significance": "Unearned wealth, financial windfalls, assets and prosperity.",
+        "prediction": f"Indu Lagna in {indu_sign} governed by {indu_nl} indicates strong financial growth and capacity for accumulation of wealth."
+    })
 
-    # 9. Bhrigu Bindu (BB)
+    # 9. Bhrigu Bindu (BB) - Midpoint of Rahu and Moon along direct zodiacal arc
     rahu_deg = planet_deg_map.get("Rahu", 0.0)
-    bb_deg = (rahu_deg + ((moon_deg - rahu_deg) % 360.0) / 2.0) % 360.0
+    arc_rahu_moon = (moon_deg - rahu_deg) % 360.0
+    bb_deg = (rahu_deg + (arc_rahu_moon / 2.0)) % 360.0
     bb_idx, bb_sign, bb_deg, bb_nak, bb_pada, bb_nl = get_lagna_details(bb_deg)
-    special_lagnas.append({"name": "Bhrigu Bindu (BB)", "sanskrit": "भृगु बिंदु", "sign": bb_sign, "sign_index": bb_idx, "degree_formatted": format_degree_short(bb_deg), "degree_decimal": round(bb_deg, 4), "nakshatra": bb_nak, "pada": bb_pada, "nakshatra_lord": bb_nl})
+    special_lagnas.append({
+        "name": "Bhrigu Bindu (BB)",
+        "code": "BB",
+        "sign": bb_sign,
+        "sign_index": bb_idx,
+        "degree_formatted": format_degree_short(bb_deg),
+        "degree_decimal": round(bb_deg, 4),
+        "nakshatra": bb_nak,
+        "pada": bb_pada,
+        "nakshatra_lord": bb_nl,
+        "significance": "Karmic destiny trigger point. Key planetary transits (Jupiter/Saturn/Rahu) over this point manifest major life turning points.",
+        "prediction": f"Bhrigu Bindu at {format_degree_short(bb_deg)} in {bb_sign} ({bb_nak}) is a profound destiny point; transits of benefics here activate breakthrough career and life events."
+    })
 
-    # 10. Beeja Sphuta (BS) - Sun + Venus + Jupiter
+    # 10. Beeja Sphuta (BS) - Sun + Venus + Jupiter (Male fertility & progeny vitality)
     venus_deg = planet_deg_map.get("Venus", 0.0)
     jupiter_deg = planet_deg_map.get("Jupiter", 0.0)
     bs_deg = (sun_deg + venus_deg + jupiter_deg) % 360.0
     bs_idx, bs_sign, bs_deg, bs_nak, bs_pada, bs_nl = get_lagna_details(bs_deg)
-    special_lagnas.append({"name": "Beeja Sphuta (BS)", "sanskrit": "बीज स्फुट", "sign": bs_sign, "sign_index": bs_idx, "degree_formatted": format_degree_short(bs_deg), "degree_decimal": round(bs_deg, 4), "nakshatra": bs_nak, "pada": bs_pada, "nakshatra_lord": bs_nl})
+    bs_d9_sign = ((bs_idx - 1) * 9 + int((bs_deg % 30.0) / (30.0 / 9.0))) % 12 + 1
+    bs_is_fertile = (bs_idx % 2 != 0) and (bs_d9_sign % 2 != 0)
+    bs_status = "Fertile & Auspicious (Odd Rashi & Odd Navamsa)" if bs_is_fertile else "Vitality supported through remedies (Even sign placement)"
+    special_lagnas.append({
+        "name": "Beeja Sphuta (BS)",
+        "code": "BS",
+        "sign": bs_sign,
+        "sign_index": bs_idx,
+        "degree_formatted": format_degree_short(bs_deg),
+        "degree_decimal": round(bs_deg, 4),
+        "nakshatra": bs_nak,
+        "pada": bs_pada,
+        "nakshatra_lord": bs_nl,
+        "significance": "Male reproductive vitality, vitality of seed, and healthy progeny strength (Phaladeepika Ch. 12).",
+        "prediction": f"Beeja Sphuta in {bs_sign} (Navamsa: {ZODIAC_SIGNS[bs_d9_sign-1]['name']}): {bs_status}."
+    })
 
-    # 11. Kshetra Sphuta (KS) - Moon + Mars + Jupiter
+    # 11. Kshetra Sphuta (KS) - Moon + Mars + Jupiter (Female fertility & conception strength)
     mars_deg = planet_deg_map.get("Mars", 0.0)
     ks_deg = (moon_deg + mars_deg + jupiter_deg) % 360.0
     ks_idx, ks_sign, ks_deg, ks_nak, ks_pada, ks_nl = get_lagna_details(ks_deg)
-    special_lagnas.append({"name": "Kshetra Sphuta (KS)", "sanskrit": "क्षेत्र स्फुट", "sign": ks_sign, "sign_index": ks_idx, "degree_formatted": format_degree_short(ks_deg), "degree_decimal": round(ks_deg, 4), "nakshatra": ks_nak, "pada": ks_pada, "nakshatra_lord": ks_nl})
+    ks_d9_sign = ((ks_idx - 1) * 9 + int((ks_deg % 30.0) / (30.0 / 9.0))) % 12 + 1
+    ks_is_fertile = (ks_idx % 2 == 0) and (ks_d9_sign % 2 == 0)
+    ks_status = "Auspicious Conception Strength (Even Rashi & Even Navamsa)" if ks_is_fertile else "Benefic planetary support advised for progeny"
+    special_lagnas.append({
+        "name": "Kshetra Sphuta (KS)",
+        "code": "KS",
+        "sign": ks_sign,
+        "sign_index": ks_idx,
+        "degree_formatted": format_degree_short(ks_deg),
+        "degree_decimal": round(ks_deg, 4),
+        "nakshatra": ks_nak,
+        "pada": ks_pada,
+        "nakshatra_lord": ks_nl,
+        "significance": "Female fertility, womb receptivity, and family expansion strength (Phaladeepika Ch. 12).",
+        "prediction": f"Kshetra Sphuta in {ks_sign} (Navamsa: {ZODIAC_SIGNS[ks_d9_sign-1]['name']}): {ks_status}."
+    })
 
     # 12. Yogi Point
     yogi_deg = (sun_deg + moon_deg + 93.33333333) % 360.0
     yogi_idx, yogi_sign, yogi_deg, yogi_nak, yogi_pada, yogi_nl = get_lagna_details(yogi_deg)
-    special_lagnas.append({"name": "Yogi Point", "sanskrit": "योगी बिंदु", "sign": yogi_sign, "sign_index": yogi_idx, "degree_formatted": format_degree_short(yogi_deg), "degree_decimal": round(yogi_deg, 4), "nakshatra": yogi_nak, "pada": yogi_pada, "nakshatra_lord": yogi_nl})
+    special_lagnas.append({
+        "name": "Yogi Point",
+        "code": "YP",
+        "sign": yogi_sign,
+        "sign_index": yogi_idx,
+        "degree_formatted": format_degree_short(yogi_deg),
+        "degree_decimal": round(yogi_deg, 4),
+        "nakshatra": yogi_nak,
+        "pada": yogi_pada,
+        "nakshatra_lord": yogi_nl,
+        "significance": "Auspicious prosperity point; grants spiritual merits, luck and positive momentum.",
+        "prediction": f"Yogi Point in {yogi_sign} ({yogi_nak}) is ruled by {yogi_nl}, bestowing fortune and spiritual grace."
+    })
 
     # 13. Saha Yogi
     saha_yogi_planet = sign_lords[yogi_idx]
     saha_deg = planet_deg_map.get(saha_yogi_planet, yogi_deg)
     saha_idx, saha_sign, saha_deg, saha_nak, saha_pada, saha_nl = get_lagna_details(saha_deg)
-    special_lagnas.append({"name": f"Saha Yogi ({saha_yogi_planet})", "sanskrit": "सह योगी", "sign": saha_sign, "sign_index": saha_idx, "degree_formatted": format_degree_short(saha_deg), "degree_decimal": round(saha_deg, 4), "nakshatra": saha_nak, "pada": saha_pada, "nakshatra_lord": saha_nl})
+    special_lagnas.append({
+        "name": f"Saha Yogi ({saha_yogi_planet})",
+        "code": "SY",
+        "sign": saha_sign,
+        "sign_index": saha_idx,
+        "degree_formatted": format_degree_short(saha_deg),
+        "degree_decimal": round(saha_deg, 4),
+        "nakshatra": saha_nak,
+        "pada": saha_pada,
+        "nakshatra_lord": saha_nl,
+        "significance": "Helper planet that amplifies the auspicious benefits of the Yogi point.",
+        "prediction": f"Saha Yogi planet is {saha_yogi_planet} in {saha_sign}, assisting in manifesting opportunities and financial gains."
+    })
 
     # 14. Ava Yogi
     ava_deg = (yogi_deg + 186.66666667) % 360.0
     ava_idx, ava_sign, ava_deg, ava_nak, ava_pada, ava_nl = get_lagna_details(ava_deg)
-    special_lagnas.append({"name": "Ava Yogi Point", "sanskrit": "अव योगी", "sign": ava_sign, "sign_index": ava_idx, "degree_formatted": format_degree_short(ava_deg), "degree_decimal": round(ava_deg, 4), "nakshatra": ava_nak, "pada": ava_pada, "nakshatra_lord": ava_nl})
+    special_lagnas.append({
+        "name": "Ava Yogi Point",
+        "code": "AYP",
+        "sign": ava_sign,
+        "sign_index": ava_idx,
+        "degree_formatted": format_degree_short(ava_deg),
+        "degree_decimal": round(ava_deg, 4),
+        "nakshatra": ava_nak,
+        "pada": ava_pada,
+        "nakshatra_lord": ava_nl,
+        "significance": "Obstruction point; identifies areas where obstacles or delays require conscious patience.",
+        "prediction": f"Ava Yogi in {ava_sign} ({ava_nak}) indicates areas requiring patience and disciplined focus to transcend hurdles."
+    })
 
-    # 15. 22nd Drekkana
+    # 15. 22nd Drekkana (2D) - 8th house sensitive point (Kharesh)
     drek_deg = (asc_deg + 210.0) % 360.0
     drek_idx, drek_sign, drek_deg, drek_nak, drek_pada, drek_nl = get_lagna_details(drek_deg)
-    special_lagnas.append({"name": "22nd Drekkana", "sanskrit": "22वाँ द्रेष्काण", "sign": drek_sign, "sign_index": drek_idx, "degree_formatted": format_degree_short(drek_deg), "degree_decimal": round(drek_deg, 4), "nakshatra": drek_nak, "pada": drek_pada, "nakshatra_lord": drek_nl})
+    drek_pos = drek_deg % 30.0
+    if drek_pos < 10.0:
+        d3_sign_idx = drek_idx
+    elif drek_pos < 20.0:
+        d3_sign_idx = ((drek_idx - 1 + 4) % 12) + 1
+    else:
+        d3_sign_idx = ((drek_idx - 1 + 8) % 12) + 1
+    kharesha = sign_lords[d3_sign_idx]
+    special_lagnas.append({
+        "name": "22nd Drekkana (2D)",
+        "code": "2D",
+        "sign": drek_sign,
+        "sign_index": drek_idx,
+        "degree_formatted": format_degree_short(drek_deg),
+        "degree_decimal": round(drek_deg, 4),
+        "nakshatra": drek_nak,
+        "pada": drek_pada,
+        "nakshatra_lord": f"{kharesha} (Kharesha)",
+        "significance": "Sensitive Kharesh point in the 8th house; lord indicates health vulnerabilities, sudden transformations and longevity trials.",
+        "prediction": f"22nd Drekkana falls in {drek_sign} with Kharesha (Drekkana Lord) being {kharesha} (ruling D-3 sign {ZODIAC_SIGNS[d3_sign_idx-1]['name']}); prudence in health and safety is recommended during {kharesha}'s Dasha/transits."
+    })
 
-    # 16. 64th Navamsa
+    # 16. 64th Navamsa (6N) - 8th from Moon in D-1, 4th from Moon in D-9 (Khara Navamsa)
     nav_deg = (moon_deg + 210.0) % 360.0
     nav_idx, nav_sign, nav_deg, nav_nak, nav_pada, nav_nl = get_lagna_details(nav_deg)
-    special_lagnas.append({"name": "64th Navamsa", "sanskrit": "64वाँ नवांश", "sign": nav_sign, "sign_index": nav_idx, "degree_formatted": format_degree_short(nav_deg), "degree_decimal": round(nav_deg, 4), "nakshatra": nav_nak, "pada": nav_pada, "nakshatra_lord": nav_nl})
+    moon_d9_sign = ((moon_sign_idx - 1) * 9 + int((moon_deg % 30.0) / (30.0 / 9.0))) % 12 + 1
+    nav_64_d9_sign = ((moon_d9_sign + 3 - 1) % 12) + 1
+    khara_nav_lord = sign_lords[nav_64_d9_sign]
+    special_lagnas.append({
+        "name": "64th Navamsa (6N)",
+        "code": "6N",
+        "sign": nav_sign,
+        "sign_index": nav_idx,
+        "degree_formatted": format_degree_short(nav_deg),
+        "degree_decimal": round(nav_deg, 4),
+        "nakshatra": nav_nak,
+        "pada": nav_pada,
+        "nakshatra_lord": f"{khara_nav_lord} (Khara Lord)",
+        "significance": "Khara Navamsa point (8th from Moon in D-1, 4th from Moon in D-9); sensitive to transits and transformative life cycles.",
+        "prediction": f"64th Navamsa in {nav_sign} (D-9 Navamsa: {ZODIAC_SIGNS[nav_64_d9_sign-1]['name']}) governed by Khara Lord {khara_nav_lord}; vigilance in wellbeing advised during transits of Saturn or Rahu over this degree."
+    })
 
-    # 17. Dagdha Rashis
+    # 17. Dagdha Rashis (DR) - Burnt Signs based on Birth Tithi (Surya-Chandra distance)
     tithi_elapsed = ((moon_deg - sun_deg) % 360.0) / 12.0
     tithi_num = int(tithi_elapsed) + 1
-    if tithi_num > 15: tithi_num -= 15
+    tithi_paksha = "Shukla" if tithi_num <= 15 else "Krishna"
+    tithi_in_paksha = tithi_num if tithi_num <= 15 else (tithi_num - 15)
     dagdha_map = {
-        1: "Libra, Capricorn", 2: "Sagittarius, Pisces", 3: "Leo, Capricorn",
-        4: "Taurus, Aquarius", 5: "Gemini, Virgo", 6: "Aries, Leo",
-        7: "Cancer, Sagittarius", 8: "Gemini, Virgo", 9: "Leo, Scorpio",
-        10: "Leo, Scorpio", 11: "Sagittarius, Pisces", 12: "Aries, Libra",
-        13: "Taurus, Leo", 14: "Pisces, Gemini", 15: "None"
+        1: [7, 10],   # Libra, Capricorn
+        2: [9, 12],   # Sagittarius, Pisces
+        3: [5, 10],   # Leo, Capricorn
+        4: [2, 11],   # Taurus, Aquarius
+        5: [3, 6],    # Gemini, Virgo
+        6: [1, 5],    # Aries, Leo
+        7: [4, 9],    # Cancer, Sagittarius
+        8: [3, 6],    # Gemini, Virgo
+        9: [5, 8],    # Leo, Scorpio
+        10: [5, 8],   # Leo, Scorpio
+        11: [9, 12],  # Sagittarius, Pisces
+        12: [1, 7],   # Aries, Libra
+        13: [2, 5],   # Taurus, Leo
+        14: [12, 3],  # Pisces, Gemini
+        15: []        # Purnima / Amavasya: None
     }
-    dagdha_signs = dagdha_map.get(tithi_num, "None")
-    special_lagnas.append({"name": "Dagdha Rashis", "sanskrit": "दग्ध राशियाँ", "sign": dagdha_signs, "sign_index": 0, "degree_formatted": "-", "degree_decimal": 0.0, "nakshatra": "-", "pada": "-", "nakshatra_lord": "-"})
+    dagdha_indices = dagdha_map.get(tithi_in_paksha, [])
+    dagdha_names = [ZODIAC_SIGNS[idx - 1]["name"] for idx in dagdha_indices]
+    dagdha_signs_str = ", ".join(dagdha_names) if dagdha_names else "None"
+    
+    # Identify which natal planets are situated in Dagdha Rashis
+    afflicted_planets = [
+        p.get("planet_name_simple", p.get("name", ""))
+        for p in planets_list
+        if p.get("sign_index") in dagdha_indices and p.get("planet_name_simple") != "Ascendant"
+    ]
+    afflicted_str = ", ".join(afflicted_planets) if afflicted_planets else "No major planets afflicted"
+    primary_dagdha_lord = sign_lords.get(dagdha_indices[0], "-") if dagdha_indices else "-"
+    
+    special_lagnas.append({
+        "name": "Dagdha Rashis (DR)",
+        "code": "DR",
+        "sign": dagdha_signs_str,
+        "sign_index": dagdha_indices[0] if dagdha_indices else 0,
+        "degree_formatted": f"Tithi {tithi_in_paksha} ({tithi_paksha})",
+        "degree_decimal": round(tithi_elapsed * 12.0, 4),
+        "nakshatra": f"Afflicted: {afflicted_str}",
+        "pada": "-",
+        "nakshatra_lord": primary_dagdha_lord,
+        "significance": "Burnt signs according to classical Vedic Tithi (Muhurta Chintamani); planets residing in Dagdha signs require remedial focus to deliver results.",
+        "prediction": f"Born on {tithi_paksha} Tithi {tithi_in_paksha}; Dagdha (burnt) signs are {dagdha_signs_str}. Planets placed here ({afflicted_str}) encounter initial friction, blossoming through persistent effort and spiritual remedies."
+    })
 
     return arudha_padas, special_lagnas
 
@@ -2289,9 +2576,9 @@ def calculate_shadbala(
             sun_cur_deg = planets_deg.get("Sun", 0.0)
             days_since_mesha = (sun_cur_deg / 0.9856)
             jd_est_mesha = jd - days_since_mesha
-            for _ in range(5):
+            for _ in range(8):
                 trop_pos = swe.calc_ut(jd_est_mesha, swe.SUN, swe.FLG_SWIEPH)[0][0]
-                sid_pos = (trop_pos - ayanamsa) % 360.0
+                sid_pos = (trop_pos - calculate_lahiri_ayanamsa(jd_est_mesha, ayanamsa_key)) % 360.0
                 diff = (sid_pos - 0.0 + 180.0) % 360.0 - 180.0
                 jd_est_mesha -= diff / 0.9856
                 if abs(diff) < 0.0001:
@@ -2307,9 +2594,11 @@ def calculate_shadbala(
             deg_into_sign = sun_cur_deg - sun_sign_start_deg
             days_since_sankranti = deg_into_sign / 0.9856
             jd_est_sankranti = jd - days_since_sankranti
-            for _ in range(5):
+            for _ in range(8):
                 trop_pos = swe.calc_ut(jd_est_sankranti, swe.SUN, swe.FLG_SWIEPH)[0][0]
-                sid_pos = (trop_pos - sun_sign_start_deg + 180.0) % 360.0 - 180.0
+                sid_pos = (trop_pos - calculate_lahiri_ayanamsa(jd_est_sankranti, ayanamsa_key)) % 360.0
+                # Bug fix: previously ignored the ayanamsa and reused the stale Mesha `diff`
+                diff = (sid_pos - sun_sign_start_deg + 180.0) % 360.0 - 180.0
                 jd_est_sankranti -= diff / 0.9856
                 if abs(diff) < 0.0001:
                     break
@@ -3147,24 +3436,28 @@ def generate_full_kundli(
 
     # 12. Birth Panchanga
     from app.services.panchang_engine import calculate_daily_panchang
+    # Evaluated at the exact birth moment (was local noon of the birth date)
     panchanga_data = calculate_daily_panchang(
         target_date=dob_str,
         latitude=latitude,
         longitude=longitude,
         timezone=timezone,
-        place_name=pob_str
+        place_name=pob_str,
+        target_time=f"{tob_parts[0]:02d}:{tob_parts[1]:02d}:{second_part:02d}",
+        ayanamsa_key=ayanamsa_key,
+        custom_ayanamsa=custom_ayanamsa,
     )
 
-    # 13. Summary Insights
+    # 13. Summary Insights (factual, derived from this chart only)
     summary_insights = [
-        {"title": "Ascendant Power", "desc": f"Ascendant in {asc_sign_name} ({asc_dms}) with Moon Star Lord grants solid resilience and sharp strategic discipline."},
-        {"title": "Moon Sign & Mind", "desc": f"Moon in {moon_sign_name} ({moon_nak_name} Pada {moon_pada}) grants an analytical, detail-oriented intellect with artistic flair."},
+        {"title": "Ascendant", "desc": f"Ascendant in {asc_sign_name} ({asc_dms}), {asc_nak_name} Nakshatra Pada {asc_pada}, ruled by {ZODIAC_SIGNS[asc_sign_idx - 1]['lord']}."},
+        {"title": "Moon Sign & Nakshatra", "desc": f"Moon in {moon_sign_name} ({moon_nak_name} Pada {moon_pada}), Nakshatra lord {moon_nak_lord}."},
         {"title": "Active Planetary Period", "desc": f"Currently navigating {current_dasha.get('mahadasha', current_dasha.get('active_mahadasha', '-'))} Mahadasha under {current_dasha.get('antardasha', current_dasha.get('active_antardasha', '-'))} Antardasha."}
     ]
 
     AYANAMSA_DISPLAY_NAMES = {
         "LAHIRI": "Lahiri (Chitrapaksha)",
-        "LAHIRI": swe.SIDM_LAHIRI, "BV_RAMAN": "B.V. Raman",
+        "BV_RAMAN": "B.V. Raman",
         "KP_OLD": "Krishnamurti (KP Old)",
         "SRI_YUKTESWAR": "Sri Yukteswar",
         "DE_LUCE": "De Luce",

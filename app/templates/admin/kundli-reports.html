@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}
+{% block content %}
+      <form class="card pad kform" id="kForm">
+        <label>Full name<input name="name" required></label>
+        <label>Birth date<input name="date_of_birth" type="date" required></label>
+        <label>Birth time<input name="time_of_birth" type="time" step="1" required></label>
+        <label>Birth place<input name="place" list="places" placeholder="Type a city, then pick it" autocomplete="off" required></label><datalist id="places"></datalist>
+        <button class="primary">Generate</button><p class="msg" id="kMsg" role="status"></p>
+      </form>
+      <div class="card" id="kOut" hidden></div>
+      <div class="card pad"><h2>Charts made in the app</h2><div class="feed" data-feed="group=chart"></div></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='admin/kundli.js') }}"></script>{% endblock %}

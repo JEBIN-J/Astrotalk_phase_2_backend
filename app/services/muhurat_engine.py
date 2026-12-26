@@ -84,7 +84,8 @@ class MuhuratEngine:
     def get_full_muhurat(self, date_str):
         dt = datetime.strptime(date_str, "%Y-%m-%d")
         if SWISSEPH_AVAILABLE and swe is not None:
-            jd_ut = swe.julday(dt.year, dt.month, dt.day, 0.0)
+            # Search from LOCAL midnight, not 00:00 UT (which is 05:30 IST and can skip an early sunrise)
+            jd_ut = swe.julday(dt.year, dt.month, dt.day, 0.0) - self.tz / 24.0
             res_rise = swe.rise_trans(jd_ut, swe.SUN, swe.CALC_RISE, self.geopos)
             res_set = swe.rise_trans(jd_ut, swe.SUN, swe.CALC_SET, self.geopos)
             next_rise = swe.rise_trans(jd_ut + 1, swe.SUN, swe.CALC_RISE, self.geopos)
@@ -109,7 +110,16 @@ class MuhuratEngine:
             planets = get_planet_longitudes_precise(rise_jd, ayan)
             sun_lon = (planets["Sun"][0] + ayan) % 360.0
             moon_lon = (planets["Moon"][0] + ayan) % 360.0
-        
+
+        # Nakshatra and Yoga are sidereal: convert the tropical longitudes with the
+        # true Lahiri ayanamsa (previously they were read off tropical positions,
+        # ~24 deg / about two nakshatras off). Tithi/Karana use the difference, so
+        # they are unaffected.
+        from app.services.vedic_engine import calculate_lahiri_ayanamsa as _true_ayanamsa
+        _ayan = _true_ayanamsa(rise_jd, "LAHIRI")
+        sun_lon = (sun_lon - _ayan) % 360.0
+        moon_lon = (moon_lon - _ayan) % 360.0
+
         # Tithi
         tithi_val = (moon_lon - sun_lon) % 360
         tithi_index = int(tithi_val / 12.0)

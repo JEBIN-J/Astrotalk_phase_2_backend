@@ -1,0 +1,20 @@
+{% extends "admin/base.html" %}
+{% block content %}
+        <div class="stats" id="stats"></div>
+        <div class="row2">
+          <div class="card growth-card"><h2><svg class="i f blue"><use href="#bars"/></svg>User Growth</h2>
+            <div class="growth"><div class="plot" id="growth"></div><div class="side" id="side"></div></div></div>
+          <div class="card"><h2><svg class="i f blue"><use href="#pie"/></svg>Kundli Distribution</h2><div class="dist" id="dist"></div></div>
+          <div class="card"><h2><svg class="i f blue"><use href="#bolt"/></svg>Quick Actions</h2>
+            <div class="quick">
+              <a class="blue" href="/kundli-reports"><svg class="i"><use href="#kundli"/></svg><span>Generate<br>Kundli</span></a>
+              <a class="green" href="/ai-calls"><svg class="i f"><use href="#call"/></svg><span>AI<br>Consultation</span></a>
+              <a class="purple" href="/users"><svg class="i f"><use href="#group"/></svg><span>User<br>Management</span></a>
+              <a class="orange" href="/revenue"><svg class="i f"><use href="#bars"/></svg><span>View<br>Reports</span></a>
+            </div></div>
+        </div>
+        <div class="card"><div class="thead"><h2><svg class="i f blue"><use href="#group"/></svg>Recent Users</h2>
+          <a class="all" href="/users">View All <svg class="i" style="width:16px"><use href="#right"/></svg></a></div>
+          <div class="scroll" id="recent"></div></div>
+      
+{% endblock %}

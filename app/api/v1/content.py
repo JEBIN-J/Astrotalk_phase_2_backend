@@ -69,7 +69,7 @@ def get_muhurat_month():
                 swe = None
                 swe_ok = False
             if swe_ok and swe is not None:
-                jd_ut = swe.julday(dt.year, dt.month, dt.day, 0.0)
+                jd_ut = swe.julday(dt.year, dt.month, dt.day, 0.0) - tz / 24.0  # local midnight
                 res_rise = swe.rise_trans(jd_ut, swe.SUN, swe.CALC_RISE, engine.geopos)
                 rise_jd = res_rise[1][0]
                 sun_lon = swe.calc_ut(rise_jd, swe.SUN)[0][0]
@@ -81,7 +81,12 @@ def get_muhurat_month():
                 planets = get_planet_longitudes_precise(rise_jd, ayan)
                 sun_lon = (planets["Sun"][0] + ayan) % 360.0
                 moon_lon = (planets["Moon"][0] + ayan) % 360.0
-            
+
+            # Sidereal Moon for Nakshatra (was tropical, ~2 nakshatras off)
+            from app.services.vedic_engine import calculate_lahiri_ayanamsa as _true_ayanamsa
+            moon_lon = (moon_lon - _true_ayanamsa(rise_jd, "LAHIRI")) % 360.0
+            sun_lon = (sun_lon - _true_ayanamsa(rise_jd, "LAHIRI")) % 360.0
+
             tithi_val = (moon_lon - sun_lon) % 360
             tithi_index = int(tithi_val / 12.0)
             nak_index = int((moon_lon % 360) / (360.0 / 27.0))

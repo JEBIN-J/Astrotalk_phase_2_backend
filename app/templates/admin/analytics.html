@@ -1,0 +1,13 @@
+{% extends "admin/base.html" %}
+{% block actions %}<select id="aDays" aria-label="Period"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 12 months</option></select>{% endblock %}
+{% block content %}
+        <div class="stats" id="aStats"></div>
+        <div class="card pad"><h2>Active users per day</h2><div class="plot wide" id="aDaily"></div></div>
+        <div class="half">
+          <div class="card pad"><h2>Sections used</h2><div class="scroll" id="aSections"></div></div>
+          <div class="card pad"><h2>Most used features</h2><div class="scroll" id="aFeatures"></div></div>
+        </div>
+        <div class="card pad"><div class="thead"><h2>Live activity</h2>
+          <select id="aFilter" aria-label="Show one section"><option value="">All sections</option></select></div>
+          <div class="feed" data-feed=""></div></div>
+{% endblock %}

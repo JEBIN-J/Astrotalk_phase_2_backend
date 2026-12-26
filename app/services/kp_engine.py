@@ -1217,7 +1217,7 @@ def generate_kp_system(
 
     with _SWE_AYANAMSA_LOCK:
         set_swisseph_sidereal_mode(ayanamsa_name)
-        transit_ayan_deg = float(swe.get_ayanamsa_ut(jd_ut_now)) if is_sidereal else 0.0
+        transit_ayan_deg = float(swe.get_ayanamsa_ex_ut(jd_ut_now, swe.FLG_SWIEPH)[1]) if is_sidereal else 0.0
         curr_cusps, curr_asc_deg, curr_mc_deg = get_placidus_cusps(jd_ut_now, t_lat, t_lon, is_sidereal)
         raw_transit_planets = calculate_planets(jd_ut_now, is_sidereal, node_type=node_type)
 
@@ -1603,27 +1603,16 @@ def generate_kp_system(
     HORA_ORDER = ["Sun", "Venus", "Mercury", "Moon", "Saturn", "Jupiter", "Mars"]
     try:
         if SWISSEPH_AVAILABLE and swe is not None:
-            geopos = (longitude, latitude, 0.0)
-            jd_ut_start = swe.julday(birth_dt.year, birth_dt.month, birth_dt.day, 0.0)
-            res_rise = swe.rise_trans(jd_ut_start, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-            sunrise_jd = res_rise[1][0]
-            if jd_natal < sunrise_jd:
-                res_rise_prev = swe.rise_trans(jd_ut_start - 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-                sunrise_jd = res_rise_prev[1][0]
-                adjusted_dt = birth_dt - timedelta(days=1)
-            else:
-                adjusted_dt = birth_dt
+            from app.services.vedic_engine import get_vedic_day_bounds, vedic_day_civil_date
+            sunrise_jd, sunset_jd, next_sunrise_jd = get_vedic_day_bounds(jd_natal, longitude, latitude)
+            adjusted_dt = vedic_day_civil_date(sunrise_jd, timezone)
             day_lord = WEEKDAY_LORDS[adjusted_dt.weekday()]
             start_idx = HORA_ORDER.index(day_lord)
-            res_set = swe.rise_trans(sunrise_jd, swe.SUN, swe.CALC_SET | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-            sunset_jd = res_set[1][0]
             if sunrise_jd <= jd_natal < sunset_jd:
                 day_hora_len = (sunset_jd - sunrise_jd) / 12.0
                 hora_idx = int((jd_natal - sunrise_jd) / max(day_hora_len, 1e-6)) % 12
                 hora_lord = HORA_ORDER[(start_idx + hora_idx) % 7]
             else:
-                res_rise_next = swe.rise_trans(sunset_jd, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos)
-                next_sunrise_jd = res_rise_next[1][0]
                 night_hora_len = (next_sunrise_jd - sunset_jd) / 12.0
                 hora_idx = int((jd_natal - sunset_jd) / max(night_hora_len, 1e-6)) % 12
                 start_idx_night = (start_idx + 12) % 7
@@ -1647,27 +1636,16 @@ def generate_kp_system(
         curr_moon_p = next((p for p in transit_planets if p["name"] == "Moon"), None)
         curr_moon_kp = calculate_kp_sub_lords(curr_moon_p["longitude"]) if curr_moon_p else moon_kp
 
-        geopos_curr = (t_lon, t_lat, 0.0)
-        jd_ut_start_curr = swe.julday(now_dt.year, now_dt.month, now_dt.day, 0.0)
-        res_rise_curr = swe.rise_trans(jd_ut_start_curr, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos_curr)
-        curr_sunrise_jd = res_rise_curr[1][0]
-        if jd_ut_now < curr_sunrise_jd:
-            res_prev = swe.rise_trans(jd_ut_start_curr - 1.0, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos_curr)
-            curr_sunrise_jd = res_prev[1][0]
-            adjusted_curr_dt = now_dt - timedelta(days=1)
-        else:
-            adjusted_curr_dt = now_dt
+        from app.services.vedic_engine import get_vedic_day_bounds, vedic_day_civil_date
+        curr_sunrise_jd, curr_sunset_jd, next_sunrise_jd = get_vedic_day_bounds(jd_ut_now, t_lon, t_lat)
+        adjusted_curr_dt = vedic_day_civil_date(curr_sunrise_jd, t_tz)
         curr_day_lord = WEEKDAY_LORDS[adjusted_curr_dt.weekday()]
         start_idx_curr = HORA_ORDER.index(curr_day_lord)
-        res_set_curr = swe.rise_trans(curr_sunrise_jd, swe.SUN, swe.CALC_SET | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos_curr)
-        curr_sunset_jd = res_set_curr[1][0]
         if curr_sunrise_jd <= jd_ut_now < curr_sunset_jd:
             day_hora_len = (curr_sunset_jd - curr_sunrise_jd) / 12.0
             hora_idx = int((jd_ut_now - curr_sunrise_jd) / max(day_hora_len, 1e-6)) % 12
             curr_hora_lord = HORA_ORDER[(start_idx_curr + hora_idx) % 7]
         else:
-            res_rise_next = swe.rise_trans(curr_sunset_jd, swe.SUN, swe.CALC_RISE | swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION, geopos_curr)
-            next_sunrise_jd = res_rise_next[1][0]
             night_hora_len = (next_sunrise_jd - curr_sunset_jd) / 12.0
             hora_idx = int((jd_ut_now - curr_sunset_jd) / max(night_hora_len, 1e-6)) % 12
             start_idx_night = (start_idx_curr + 12) % 7
