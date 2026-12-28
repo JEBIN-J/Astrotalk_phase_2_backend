@@ -86,6 +86,12 @@ def everyone():
              "active": bool(r["active"])} for r in rows]
 
 
+def for_app():
+    """Active astrologers for the mobile app. Contact details stay private."""
+    shown = ("id", "name", "specialties", "languages", "experience", "price", "about", "photo")
+    return [{key: a[key] for key in shown} for a in everyone() if a["active"]]
+
+
 def save(data, astrologer_id=None):
     """Add an astrologer, or replace one's details. Returns the id, or None if it doesn't exist."""
     values = _clean(data)

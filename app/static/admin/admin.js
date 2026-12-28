@@ -127,6 +127,7 @@ async function load() {
   loadFeeds();
   loadAnalytics();
   loadPerson();
+  loadFeedback();
   try { [stats, users] = await Promise.all([api("/api/v1/admin/stats"), api("/api/v1/admin/users")]); renderAll(); }
   catch (e) { $("loadMsg").textContent = "Couldn't load the dashboard: " + e.message; }
 }
@@ -177,6 +178,13 @@ function describe(d) {
   const rest = Object.entries(d).filter(([k, v]) => typeof v !== "object" && !["question", "name", "date_of_birth", "dob", "time_of_birth", "place_of_birth", "place", "latitude", "longitude", "timezone", "ayanamsa", "custom_ayanamsa", "bhava_system", "days_in_year"].includes(k));
   if (rest.length) lines.push(rest.map(([k, v]) => `${k.replace(/_/g, " ")}: ${v}`).join(", "));
   return lines;
+}
+async function loadFeedback() {
+  if (!$("feedback")) return;
+  try {
+    const list = await api("/api/v1/admin/feedback");
+    put("feedback", list.map(f => `<article>${avatar(f)}<div><a href="/users/${f.user_id}">${esc(f.user)}</a><div>${esc(f.message)}</div></div><time datetime="${f.at}">${esc(when(f.at))}</time></article>`).join("") || '<p class="muted">No feedback yet.</p>');
+  } catch (e) { put("feedback", `<p class="msg error">${esc(e.message)}</p>`); }
 }
 const canChart = d => ["date_of_birth", "time_of_birth", "latitude", "longitude", "timezone"].every(k => d[k] != null);
 const feedEvents = {};

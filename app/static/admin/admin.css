@@ -140,7 +140,20 @@ details.block > summary { cursor:pointer; margin-bottom:8px; } details.block h3 
 @media (max-width:560px) { .pick, .pick select { width:100%; } .kform { grid-template-columns:minmax(0,1fr); } #kTab { padding:14px 12px; } .khead { padding:16px 14px; } .tabs { padding:8px; } .tabs button { padding:8px 10px; } .dasha .dasha { margin-left:8px; margin-right:4px; } .dasha summary > .muted { display:inline-block; } }
 
 /* Astrologers */
-.pick.grow { flex:1 1 220px; max-width:360px; } img.av { object-fit:cover; } .astro .av { width:42px; height:42px; } .astro .cell > div { min-width:0; overflow-wrap:anywhere; } .astro td:nth-child(3) { white-space:normal; min-width:200px; }
+img.av { object-fit:cover; }
+.abar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:14px; } .find { position:relative; flex:1 1 240px; } .find .i { position:absolute; left:13px; top:11px; color:var(--muted); } .find input { margin:0; padding-left:42px; }
+.seg { display:flex; padding:4px; border-radius:9px; background:#e9eef8; } .seg button { padding:7px 16px; border:0; border-radius:6px; background:none; font-weight:600; } .seg [aria-pressed=true] { background:#fff; color:#0757c4; box-shadow:0 1px 3px #1b2f6633; }
+.acards { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr)); gap:14px; }
+.acard { display:flex; flex-direction:column; padding:18px; transition:box-shadow .15s; } .acard:hover { box-shadow:0 6px 20px #1b2f6626; }
+.acard .top { display:flex; align-items:center; gap:14px; } .acard .top > div { flex:1; min-width:0; } .acard .av { width:64px; height:64px; font-size:22px; } .acard h2 { display:block; line-height:1.25; overflow-wrap:anywhere; } .acard .dots { align-self:start; min-height:36px; }
+.acard.dim img.av { filter:grayscale(1); }
+.state { display:inline-flex; align-items:center; gap:6px; margin-top:3px; font-size:14px; font-weight:600; color:var(--muted); } .state::before { content:""; width:8px; height:8px; border-radius:50%; background:#8d99b3; } .state.on { color:var(--up); } .state.on::before { background:var(--green); }
+.nums { display:grid; grid-template-columns:1fr 1fr; margin:16px 0 0; padding:11px 0; border-radius:9px; background:#f3f6fc; text-align:center; } .nums div + div { border-left:1px solid var(--line); } .nums dt { font-size:13px; color:var(--muted); } .nums dd { margin:0; font-size:18px; font-weight:700; } .nums small { font-size:13px; font-weight:500; }
+.acard h3 { margin:14px 0 6px; font-size:14px; } .tags { display:flex; flex-wrap:wrap; gap:6px; padding:0; list-style:none; } .tags li { padding:3px 11px; border-radius:14px; background:var(--blue-bg); color:#0a4aa3; font-size:13.5px; font-weight:600; } .tags .extra { padding:0; background:none; } .extra button { padding:3px 11px; border:1px solid #c9d2e4; border-radius:14px; background:none; }
+.about { margin-top:12px; overflow-wrap:anywhere; }
+.reach { display:grid; gap:7px; margin:14px 0 16px; padding-top:14px; border-top:1px solid var(--line); } .reach a { display:flex; align-items:center; gap:10px; min-width:0; color:var(--text); text-decoration:none; overflow-wrap:anywhere; } .reach a:hover { text-decoration:underline; } .reach .i { width:17px; height:17px; color:var(--blue); }
+.edit { margin-top:auto; padding:10px; border:1px solid var(--blue); border-radius:8px; background:#fff; color:#0757c4; font-weight:600; } .edit:hover { background:#eff5ff; }
+.none { grid-column:1/-1; display:grid; justify-items:center; gap:6px; padding:44px 16px; text-align:center; } .none .i { width:40px; height:40px; color:var(--blue); }
 #astroDone { margin:0 0 12px; }
 dialog { width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); padding:0; border:0; border-radius:12px; color:var(--text); box-shadow:0 12px 40px #0a1f4d59; } dialog::backdrop { background:#0a1f4d80; }
 dialog form { padding:22px; } dialog h2 { margin-bottom:16px; font-size:21px; }

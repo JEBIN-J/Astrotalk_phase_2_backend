@@ -12,7 +12,7 @@ from app.api.v1.places import places_bp
 from app.api.v1.ai_astro import ai_astro_bp
 from app.api.v1.reports import reports_bp
 from app.api.v1.admin import SESSION_SECONDS, admin_bp
-from app.api.v1.usage import usage_bp
+from app.api.v1.usage import astrologers_bp, usage_bp
 from app.services import astrologer_service, usage_service
 # from app.api.v1.ai_vision import ai_vision_bp
 from app.api.v1.content import content_bp
@@ -85,6 +85,7 @@ def create_app(config_class=config) -> Flask:
     app.register_blueprint(reports_bp, url_prefix='/api/v1/reports')
     app.register_blueprint(admin_bp, url_prefix='/api/v1/admin')
     app.register_blueprint(usage_bp, url_prefix='/api/v1/usage')
+    app.register_blueprint(astrologers_bp, url_prefix='/api/v1/astrologers')
     # app.register_blueprint(ai_vision_bp, url_prefix='/api/v1/ai-vision')
     app.register_blueprint(content_bp, url_prefix='/api/v1/content')
     app.register_blueprint(tarot_bp, url_prefix='/api/v1/tarot')

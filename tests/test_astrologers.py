@@ -64,3 +64,24 @@ def test_wrong_details_are_refused(admin, wrong):
 
 def test_missing_body(admin):
     assert admin.post(URL).status_code == 400
+
+
+def test_app_sees_active_astrologers_without_contacts(app, admin):
+    admin.post(URL, json=RAVI)
+    admin.post(URL, json={**RAVI, "name": "Hidden", "phone": "9000000001", "active": False})
+    a, = app.test_client().get("/api/v1/astrologers").json
+    assert a["name"] == "Ravi Kumar" and not {"phone", "email", "active"} & set(a)
+
+
+def test_feedback_reaches_admin(app, admin):
+    phone, send = app.test_client(), "/api/v1/usage/feedback"
+    headers = {"X-Device-Id": "a" * 32}
+    assert phone.get("/api/v1/admin/feedback").status_code == 401
+    phone.post("/api/v1/usage/event", json={"section": "Tarot", "profile": {"name": "Asha"}}, headers=headers)
+    assert phone.post(send, json={"message": "Good app"}).status_code == 400
+    assert phone.post(send, json={"message": " "}, headers=headers).status_code == 400
+    assert phone.post(send, json={"message": "Good app"}, headers=headers).status_code == 201
+    f, = admin.get("/api/v1/admin/feedback").json
+    assert (f["user"], f["message"]) == ("Asha", "Good app")
+    codes = [phone.post(send, json={"message": "again"}, headers=headers).status_code for _ in range(10)]
+    assert codes == [201] * 9 + [429]

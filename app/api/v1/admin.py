@@ -109,6 +109,12 @@ def delete_astrologer(astrologer_id):
     return jsonify({"status": "success"})
 
 
+@admin_bp.route("/feedback", methods=["GET"])
+def get_feedback():
+    """Messages people sent from the app."""
+    return jsonify(usage_service.feedback())
+
+
 @admin_bp.route("/notifications/send", methods=["POST"])
 def send_notification():
     """Send a push notification to all users."""

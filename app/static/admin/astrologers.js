@@ -1,20 +1,32 @@
 /* Astrologers page. Shared helpers come from admin.js. */
 const ASTRO_API = "/api/v1/admin/astrologers";
-let astrologers = [], editing = null, photo = "";
+let astrologers = [], editing = null, photo = "", status = "";
 
 const face = a => a.photo ? `<img class="av" src="${esc(a.photo)}" alt="">` : avatar({ id: a.id || 0, name: a.name || "?" });
 
+const SHOWN = 4; // skills on a card before "+ more"
+const chips = list => list.map(x => `<li>${esc(x)}</li>`).join("");
+function skills(a) {
+  const rest = a.specialties.slice(SHOWN);
+  return `<ul class="tags">${chips(a.specialties.slice(0, SHOWN))}${rest.length ? `<li class="extra"><button type="button" data-more aria-label="Show ${rest.length} more skills">+${rest.length} more</button></li><template>${chips(rest)}</template>` : ""}</ul>`;
+}
+const card = a => `<article class="card acard${a.active ? "" : " dim"}">
+  <div class="top">${face(a)}<div><h2>${esc(a.name)}</h2><span class="state ${a.active ? "on" : ""}">${a.active ? "Active" : "Hidden"}</span></div>
+    <button class="dots" data-astro="${a.id}" aria-label="More actions for ${esc(a.name)}">•••</button></div>
+  <dl class="nums"><div><dt>Experience</dt><dd>${a.experience} year${a.experience === 1 ? "" : "s"}</dd></div><div><dt>Price</dt><dd>₹${num(a.price)}<small>/min</small></dd></div></dl>
+  <h3>Skills</h3>${skills(a)}
+  <h3>Languages</h3><p>${esc(a.languages.join(", "))}</p>
+  ${a.about ? `<p class="about muted">${esc(a.about)}</p>` : ""}
+  <div class="reach"><a href="tel:${esc(a.phone)}">${icon("call")}${esc(a.phone)}</a>${a.email ? `<a href="mailto:${esc(a.email)}">${icon("mail")}${esc(a.email)}</a>` : ""}</div>
+  <button class="edit" data-edit="${a.id}">Edit profile</button></article>`;
 function renderAstrologers() {
-  const q = $("astroFind").value.trim().toLowerCase(), status = $("astroStatus").value;
+  const q = $("astroFind").value.trim().toLowerCase(), active = astrologers.filter(a => a.active).length;
   const list = astrologers.filter(a => (!status || a.active === (status === "on")) &&
     [a.name, a.phone, a.email, ...a.specialties, ...a.languages].join(" ").toLowerCase().includes(q));
-  put("astroList", !astrologers.length ? '<p class="muted">No astrologers yet. Select "Add astrologer" to add the first one.</p>'
-    : !list.length ? '<p class="muted">No astrologers match.</p>'
-    : `<table class="people astro"><thead><tr><th>#</th><th>Name</th><th>Skills and languages</th><th>Experience</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody>` + list.map((a, i) =>
-      `<tr><td>${i + 1}</td><td><div class="cell">${face(a)}<div><b class="name">${esc(a.name)}</b><div class="muted">${esc(a.phone)}</div>${a.email ? `<div class="muted">${esc(a.email)}</div>` : ""}</div></div></td>
-        <td>${esc(a.specialties.join(", "))}<div class="muted">${esc(a.languages.join(", "))}</div></td><td>${a.experience} year${a.experience === 1 ? "" : "s"}</td>
-        <td>₹${num(a.price)}/min</td><td><span class="plan ${a.active ? "on" : "off"}">${a.active ? "Active" : "Hidden"}</span></td>
-        <td><button class="dots" data-astro="${a.id}" aria-label="Actions for ${esc(a.name)}">•••</button></td></tr>`).join("") + "</tbody></table>");
+  const average = astrologers.length ? Math.round(astrologers.reduce((t, a) => t + a.price, 0) / astrologers.length) : null;
+  put("astroStats", [["Astrologers", astrologers.length, "", "blue", "group", "group"], ["Active", active, "", "green", "user", "grow"],
+    ["Hidden", astrologers.length - active, "", "orange", "user", "wave"], ["Average Price", average == null ? "–" : `₹${num(average)}/min`, "", "purple", "coins", "coins"]].map(statCard).join(""));
+  put("astroList", list.map(card).join("") || `<div class="card none">${icon("star")}<h2>${astrologers.length ? "No astrologers match" : "No astrologers yet"}</h2><p class="muted">${astrologers.length ? "Try a different search or filter." : "Select \"Add astrologer\" to add the first one."}</p></div>`);
 }
 async function loadAstrologers() {
   try { astrologers = await api(ASTRO_API); renderAstrologers(); }
@@ -65,7 +77,13 @@ $("astroForm").elements.name.addEventListener("input", showPhoto);
 on("astroAdd", "click", () => openAstrologer());
 on("astroCancel", "click", () => $("astroBox").close());
 on("astroFind", "input", renderAstrologers);
-on("astroStatus", "change", renderAstrologers);
+on("astroStatus", "click", e => {
+  const b = e.target.closest("[data-status]");
+  if (!b) return;
+  status = b.dataset.status;
+  document.querySelectorAll("[data-status]").forEach(x => x.setAttribute("aria-pressed", x === b));
+  renderAstrologers();
+});
 
 onSubmit("astroForm", "astroMsg", async (f, form) => {
   const all = new FormData(form), was = editing;
@@ -75,17 +93,19 @@ onSubmit("astroForm", "astroMsg", async (f, form) => {
   await loadAstrologers();
 });
 
-/* ---------- Row menu ---------- */
+/* ---------- Card actions ---------- */
 async function change(action, done) {
   try { await action(); say("astroDone", done, "ok"); await loadAstrologers(); }
   catch (e) { say("astroDone", e.message, "error"); }
 }
 document.addEventListener("click", e => {
-  const b = e.target.closest("[data-astro]");
+  const b = e.target.closest("[data-astro]"), edit = e.target.closest("[data-edit]"), more = e.target.closest("[data-more]");
+  const find = id => astrologers.find(x => x.id === +id);
+  if (more) more.closest(".tags").append(more.closest(".tags").querySelector("template").content), more.parentElement.remove();
+  if (edit) openAstrologer(find(edit.dataset.edit));
   if (!b) return;
-  const a = astrologers.find(x => x.id === +b.dataset.astro);
-  openMenu(b, [["Edit", () => openAstrologer(a)],
-    [a.active ? "Hide" : "Make active", () => change(() => api(`${ASTRO_API}/${a.id}`, { ...a, active: !a.active }, "PUT"), `${a.name} is now ${a.active ? "hidden" : "active"}.`)],
+  const a = find(b.dataset.astro);
+  openMenu(b, [[a.active ? "Hide" : "Make active", () => change(() => api(`${ASTRO_API}/${a.id}`, { ...a, active: !a.active }, "PUT"), `${a.name} is now ${a.active ? "hidden" : "active"}.`)],
     ["Delete", () => { if (confirm(`Delete ${a.name}? This can't be undone.`)) change(() => api(`${ASTRO_API}/${a.id}`, undefined, "DELETE"), `${a.name} was deleted.`); }]]);
 });
 loadAstrologers();

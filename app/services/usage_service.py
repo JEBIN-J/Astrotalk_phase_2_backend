@@ -89,6 +89,7 @@ GROUPS = {"chart": "kind='use' AND (" + " OR ".join(c for _, c in CHART_TYPES) +
           "ai": "kind='use' AND section='Chat Bot'"}
 OLD_APP = "older-app-version"
 REPEAT_SECONDS = 60
+FEEDBACK_PER_DAY = 10
 
 
 @contextmanager
@@ -127,6 +128,12 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_events_user ON usage_events(user_id, id);
             CREATE INDEX IF NOT EXISTS idx_events_time ON usage_events(created_at);
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL REFERENCES app_users(id),
+                message TEXT NOT NULL,
+                created_at TEXT NOT NULL     -- UTC
+            );
             CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
         """)
 
@@ -202,6 +209,31 @@ def record(headers, kind, section, feature, details=None, ok=True, profile=None)
             db.execute("""INSERT INTO usage_events (user_id, kind, section, feature, ok, details, created_at)
                           VALUES (?,?,?,?,?,?,?)""", (user_id, kind, section, feature, int(ok), details, now))
     return True
+
+
+def add_feedback(headers, message):
+    """Save a message from the app. Returns False if this person already sent many today."""
+    device = _device(headers)
+    if not device:
+        raise ValueError("X-Device-Id header is required")
+    record(headers, "use", "Feedback", "Sent feedback")
+    with _db() as db:
+        user_id = db.execute("SELECT id FROM app_users WHERE device_id=?", (device,)).fetchone()[0]
+        today = db.execute("SELECT COUNT(*) FROM feedback WHERE user_id=? AND created_at>=?",
+                           (user_id, _utc(timedelta(days=1)))).fetchone()[0]
+        if today >= FEEDBACK_PER_DAY:
+            return False
+        db.execute("INSERT INTO feedback (user_id, message, created_at) VALUES (?,?,?)", (user_id, message, _utc()))
+    return True
+
+
+def feedback():
+    """Latest messages from the app, newest first."""
+    with _db() as db:
+        rows = db.execute("""SELECT f.id, f.user_id, f.message, f.created_at, u.profile, u.device_id
+                             FROM feedback f JOIN app_users u ON u.id=f.user_id ORDER BY f.id DESC LIMIT 200""").fetchall()
+    return [{"id": r["id"], "user_id": r["user_id"], "user": _name(json.loads(r["profile"]), r["user_id"], r["device_id"]),
+             "message": r["message"], "at": _iso(r["created_at"])} for r in rows]
 
 
 def track_request(request, response):
