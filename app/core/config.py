@@ -28,6 +28,8 @@ class Config:
     WHATSAPP_TEMPLATE: str = os.getenv("WHATSAPP_TEMPLATE", "")
     WHATSAPP_LANGUAGE: str = os.getenv("WHATSAPP_LANGUAGE", "en")
     WHATSAPP_API_VERSION: str = os.getenv("WHATSAPP_API_VERSION", "v24.0")
+    # Phone number codes (Firebase). When set, the app must prove each number with a code.
+    FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "")
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 
 

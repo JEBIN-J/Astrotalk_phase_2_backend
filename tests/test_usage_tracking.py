@@ -14,6 +14,7 @@ BIRTH = {"name": "Asha", "date_of_birth": "1995-05-10", "time_of_birth": "10:30:
 def app(tmp_path, monkeypatch):
     monkeypatch.setattr(Config, "USAGE_DB_PATH", str(tmp_path / "usage.db"))
     monkeypatch.setattr(Config, "ADMIN_PASSWORD", "s3cret")
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "")  # not the real one from .env
     return create_app()
 
 

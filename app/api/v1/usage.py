@@ -1,7 +1,8 @@
 """What the mobile app's home screen needs: section tracking, feedback and the astrologer list."""
 from flask import Blueprint, current_app, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from app.services import astrologer_service, usage_service, whatsapp_service
+from app.core.config import config
+from app.services import astrologer_service, firebase_service, usage_service, whatsapp_service
 
 usage_bp = Blueprint("usage", __name__)
 astrologers_bp = Blueprint("astrologers", __name__)
@@ -36,16 +37,27 @@ def send_feedback():
 
 @usage_bp.route("/whatsapp", methods=["PUT", "DELETE"])
 def whatsapp_number():
-    """The app user's own number. Saving it needs their agreement; deleting it stops all messages."""
+    """The app user's own number. Saving it needs their agreement; deleting it stops all messages.
+
+    With Firebase set up the number comes from `id_token`, which proves it. Without it, `phone` is taken as typed."""
     data = request.get_json(silent=True)
     data = data if isinstance(data, dict) else {}
     if request.method == "PUT" and data.get("agreed") is not True:
         return jsonify({"detail": "Agree to get WhatsApp messages first"}), 400
+    verified = request.method == "PUT" and bool(config.FIREBASE_PROJECT_ID or data.get("id_token"))
     try:
-        phone = whatsapp_service.save_phone(request.headers, str(data.get("phone") or "") if request.method == "PUT" else None)
+        if request.method == "DELETE":
+            phone = None
+        elif verified:
+            phone = firebase_service.verified_phone(data.get("id_token"))
+        else:
+            phone = whatsapp_service.clean_phone(data.get("phone"))
+        whatsapp_service.save_phone(request.headers, phone, verified)
     except ValueError as e:
         return jsonify({"detail": str(e)}), 400
-    return jsonify({"phone": phone})
+    except firebase_service.Unavailable as e:
+        return jsonify({"detail": str(e)}), 503
+    return jsonify({"phone": phone, "verified": verified})
 
 
 @astrologers_bp.route("", methods=["GET"])

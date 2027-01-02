@@ -25,7 +25,7 @@ class NotSent(Exception):
 def init_db():
     with _db() as db:
         have = [c["name"] for c in db.execute("PRAGMA table_info(app_users)")]
-        for column in ("phone", "whatsapp_agreed_at"):
+        for column in ("phone", "whatsapp_agreed_at", "phone_verified_at"):
             if column not in have:
                 db.execute(f"ALTER TABLE app_users ADD COLUMN {column} TEXT")
         db.execute("""
@@ -55,20 +55,42 @@ def clean_phone(text):
     return phone
 
 
-def save_phone(headers, phone):
+def save_phone(headers, phone, verified=False):
     """Save the number of the person using this install. None removes it and stops messages."""
     device = _device(headers)
     if not device or device == OLD_APP:
         raise ValueError("X-Device-Id header is required")
-    phone = clean_phone(phone) if phone is not None else None
     now = _utc()
     with _db() as db:
         if phone:
             db.execute("""INSERT INTO app_users (device_id, first_seen, last_seen) VALUES (?,?,?)
                           ON CONFLICT(device_id) DO NOTHING""", (device, now, now))
-        db.execute("UPDATE app_users SET phone=?, whatsapp_agreed_at=? WHERE device_id=?",
-                   (phone, now if phone else None, device))
-    return phone
+        if verified:
+            _claim(db, device, phone)
+        db.execute("UPDATE app_users SET phone=?, whatsapp_agreed_at=?, phone_verified_at=? WHERE device_id=?",
+                   (phone, now if phone else None, now if verified else None, device))
+
+
+def _claim(db, device, phone):
+    """A verified number belongs to one person: this one.
+
+    If they verified it before on another install, both entries become one and keep the first id.
+    Anyone who only typed the number loses it.
+    """
+    me = db.execute("SELECT * FROM app_users WHERE device_id=?", (device,)).fetchone()
+    before = db.execute("SELECT * FROM app_users WHERE phone=? AND phone_verified_at IS NOT NULL AND id<>?",
+                        (phone, me["id"])).fetchone()
+    db.execute("UPDATE app_users SET phone=NULL, whatsapp_agreed_at=NULL WHERE phone=? AND phone_verified_at IS NULL AND id<>?",
+               (phone, me["id"]))
+    if not before:
+        return
+    keep, drop = sorted((me, before), key=lambda row: row["id"])
+    for table in ("usage_events", "feedback", "whatsapp_messages"):
+        db.execute(f"UPDATE {table} SET user_id=? WHERE user_id=?", (keep["id"], drop["id"]))
+    db.execute("DELETE FROM app_users WHERE id=?", (drop["id"],))
+    db.execute("UPDATE app_users SET device_id=?, platform=?, profile=?, first_seen=?, last_seen=? WHERE id=?",
+               (device, me["platform"] or before["platform"], me["profile"] if me["profile"] != "{}" else before["profile"],
+                min(me["first_seen"], before["first_seen"]), max(me["last_seen"], before["last_seen"]), keep["id"]))
 
 
 def contacts():
@@ -78,7 +100,7 @@ def contacts():
                                           WHERE m.user_id=u.id AND m.status<>'failed') last_message
                              FROM app_users u WHERE phone IS NOT NULL ORDER BY last_seen DESC, id DESC""").fetchall()
     return [{"id": r["id"], "name": _name(json.loads(r["profile"]), r["id"], r["device_id"]),
-             "phone": "•••• " + r["phone"][-4:], "last_active": _iso(r["last_seen"]),
+             "phone": "•••• " + r["phone"][-4:], "verified": bool(r["phone_verified_at"]), "last_active": _iso(r["last_seen"]),
              "last_message": _iso(r["last_message"])} for r in rows]
 
 

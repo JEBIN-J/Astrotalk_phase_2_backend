@@ -155,7 +155,11 @@ dialog { width:min(760px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); pa
 #waHow { margin-bottom:14px; padding:18px 20px; }
 .wa-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:14px 22px; margin:14px 0 0; padding:0; list-style:none; counter-reset:step; }
 .wa-steps li { position:relative; min-height:34px; padding-left:46px; counter-increment:step; } .wa-steps li::before { content:counter(step); position:absolute; left:0; top:2px; display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--green-bg); color:var(--up); font-weight:800; } .wa-steps b { display:block; } .wa-steps span { color:var(--muted); }
+.wa-away { flex:1 1 100%; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding-top:12px; border-top:1px solid var(--line); } #waAwayList { display:flex; flex-wrap:wrap; gap:8px; }
+.wa-away button { display:flex; align-items:center; gap:8px; padding:6px 8px 6px 14px; border:1px solid #c9d2e4; border-radius:18px; background:#fff; font-weight:600; font-size:14px; } .wa-away button:hover { border-color:#0f7f43; } .wa-away i { min-width:24px; padding:1px 7px; border-radius:12px; background:#e9eef8; font-style:normal; font-size:13px; text-align:center; }
+.wa-away [aria-pressed=true] { border-color:#0f7f43; background:#0f7f43; color:#fff; } .wa-away [aria-pressed=true] i { background:#ffffff33; }
 .wcard .av { width:54px; height:54px; font-size:19px; } .reach span { display:flex; align-items:center; gap:10px; min-width:0; overflow-wrap:anywhere; }
+.wa-check { margin-left:6px; color:var(--muted); font-size:13px; white-space:nowrap; } .wa-check.yes { color:#0b6635; }
 .wa-send { display:flex; align-items:center; justify-content:center; gap:9px; margin-top:auto; padding:10px 18px; border:0; border-radius:8px; background:#0f7f43; color:#fff; font-weight:600; } .wa-send:hover { background:#0b6635; }
 #waForm .who h2 { margin:0; overflow-wrap:anywhere; } #waForm .who > div { min-width:0; } #waForm .who { align-items:flex-start; }
 dialog form { padding:22px; } dialog h2 { margin-bottom:16px; font-size:21px; }

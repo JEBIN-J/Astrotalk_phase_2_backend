@@ -7,6 +7,7 @@ reportlab
 Pillow
 pytest
 requests
+google-auth
 pyswisseph
 opencv-python
 mediapipe

@@ -21,8 +21,8 @@ def test_number_needs_agreement_and_can_be_removed(app, admin, share):
     for wrong in ("", "12345", "+91123", "abc", "1234567890"):
         assert share(wrong).status_code == 400, wrong
     assert admin.get("/api/v1/admin/users").json == []
-    assert share().json == {"phone": "+919876543210"}
-    assert share("+1 (202) 555-0123").json == {"phone": "+12025550123"}
+    assert share().json == {"phone": "+919876543210", "verified": False}
+    assert share("+1 (202) 555-0123").json == {"phone": "+12025550123", "verified": False}
     user, = admin.get("/api/v1/admin/users").json
     assert user["phone"] == "+12025550123"
     assert app.test_client().delete("/api/v1/usage/whatsapp", headers=DEVICE).status_code == 200
@@ -87,3 +87,92 @@ def test_whatsapp_page_is_in_the_sidebar(app, admin):
     assert 'href="/whatsapp"' in admin.get("/").text
     assert admin.get("/whatsapp").status_code == 200
     assert app.test_client().get("/whatsapp").headers["Location"] == "/login"
+
+
+@pytest.fixture
+def firebase(monkeypatch):
+    """Signs tokens like Google does, with our own key in place of Google's."""
+    import datetime as dt
+    import json
+    import time
+
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+    from google.auth import crypt, jwt
+    from google.oauth2 import id_token
+
+    def pair():
+        key, name = rsa.generate_private_key(public_exponent=65537, key_size=2048), x509.Name([])
+        now = dt.datetime.now(dt.timezone.utc)
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
+                .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=1)).sign(key, hashes.SHA256()))
+        pem = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL, serialization.NoEncryption())
+        return crypt.RSASigner.from_string(pem, "k1"), cert.public_bytes(serialization.Encoding.PEM).decode()
+
+    (google, cert), (stranger, _) = pair(), pair()
+    monkeypatch.setattr(id_token, "_fetch_certs", lambda request, url: {"k1": cert})
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "astro-test")
+
+    def token(phone="+919876543210", forged=False, **changes):
+        now = int(time.time())
+        claims = {"iss": "https://securetoken.google.com/astro-test", "aud": "astro-test", "sub": "u1",
+                  "iat": now - 5, "exp": now + 3600, "phone_number": phone, **changes}
+        return jwt.encode(stranger if forged else google, {k: v for k, v in claims.items() if v is not None}).decode()
+    return token
+
+
+def verify(app, token, device=DEVICE):
+    return app.test_client().put("/api/v1/usage/whatsapp", json={"id_token": token, "agreed": True}, headers=device)
+
+
+def test_with_firebase_only_a_proven_number_is_saved(app, admin, share, firebase):
+    assert share().status_code == 400  # typed, not proven
+    bad = {"forged": firebase(forged=True), "expired": firebase(iat=1000, exp=2000), "other project": firebase(aud="other"),
+           "other issuer": firebase(iss="https://evil.example"), "no phone": firebase(None), "junk": "a.b.c", "list": ["x"], "empty": ""}
+    for why, token in bad.items():
+        assert verify(app, token).status_code == 400, why
+    assert admin.get("/api/v1/admin/users").json == []
+    assert verify(app, firebase()).json == {"phone": "+919876543210", "verified": True}
+    user, = admin.get("/api/v1/admin/users").json
+    assert user["phone"] == "+919876543210" and user["phone_verified"] is True
+    assert whatsapp_service.contacts()[0]["verified"] is True
+    app.test_client().delete("/api/v1/usage/whatsapp", headers=DEVICE)
+    user, = admin.get("/api/v1/admin/users").json
+    assert user["phone"] is None and user["phone_verified"] is False
+
+
+def test_server_problems_are_not_blamed_on_the_user(app, firebase, monkeypatch):
+    from google.auth import exceptions
+    from google.oauth2 import id_token
+
+    def offline(request, url): raise exceptions.TransportError("offline")
+    monkeypatch.setattr(id_token, "_fetch_certs", offline)
+    assert verify(app, firebase()).status_code == 503
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "")
+    assert verify(app, firebase()).status_code == 503
+
+
+def test_reinstall_is_the_same_person(app, admin, share, firebase, monkeypatch):
+    client = app.test_client()
+    birth = {"name": "Asha", "date_of_birth": "1995-05-10"}
+    new = {**DEVICE, "X-Device-Id": "c" * 32}
+    typed = {**DEVICE, "X-Device-Id": "d" * 32}
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "")
+    share(headers=typed)  # someone else typed this number
+    monkeypatch.setattr(Config, "FIREBASE_PROJECT_ID", "astro-test")
+    client.post("/api/v1/usage/event", json={"section": "Tarot", "profile": birth}, headers=DEVICE)
+    client.post("/api/v1/usage/feedback", json={"message": "Nice app"}, headers=DEVICE)
+    verify(app, firebase())
+    admin.post("/api/v1/admin/users/2/whatsapp", json={"message": "Hello"})
+    client.post("/api/v1/usage/event", json={"section": "Horoscope"}, headers=new)
+    assert len(admin.get("/api/v1/admin/users").json) == 3
+    assert verify(app, firebase(), new).status_code == 200
+    users = {u["id"]: u for u in admin.get("/api/v1/admin/users").json}
+    assert set(users) == {1, 2} and users[1]["phone"] is None
+    assert users[2]["name"] == "Asha" and users[2]["phone_verified"]
+    assert {s["section"] for s in admin.get("/api/v1/admin/users/2").json["sections"]} == {"Tarot", "Feedback", "Horoscope"}
+    assert len(admin.get("/api/v1/admin/users/2/whatsapp").json) == 1
+    client.post("/api/v1/usage/event", json={"section": "Numerology"}, headers=new)
+    assert len(admin.get("/api/v1/admin/users").json) == 2
+    assert verify(app, firebase(), new).status_code == 200  # again on the same install

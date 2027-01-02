@@ -165,19 +165,20 @@ async function loadPerson() {
       <div class="stats">${[["Calculations", u.uses, "", "purple", "kundli", "kundli"], ["App Opens", u.app_opens, "", "green", "home", "grow"], ["Days Active", u.days, "", "blue", "cal", "group"]].map(statCard).join("")}</div>`);
     on("waOpen", "click", () => openWhatsApp(u));
     loadWhatsApp("waHistory", u.id);
-    put("uProfile", facts([["WhatsApp", u.phone || "Number not shared"], ["Born", p.date_of_birth ? [day(p.date_of_birth), p.time_of_birth?.slice(0, 5)].filter(Boolean).join(", ") : "Not entered"], ["Birth place", p.place_of_birth || "Not entered"],
+    put("uProfile", facts([["WhatsApp", u.phone ? `${u.phone} (${checked(u)})` : "Number not shared"], ["Born", p.date_of_birth ? [day(p.date_of_birth), p.time_of_birth?.slice(0, 5)].filter(Boolean).join(", ") : "Not entered"], ["Birth place", p.place_of_birth || "Not entered"],
       ["Device", u.platform || "Unknown"], ["First seen", when(u.joined)], ["Status", u.active ? "Active" : "Inactive"]]));
     put("uSections", usageTable(u.sections, "Section", [["Opened", "opens"], ["Used", "uses"]]));
   } catch (e) { put("person", `<p class="msg error">${esc(e.message)}</p>`); }
 }
 /* ---------- WhatsApp ---------- */
 let waUser;
+const checked = u => u.phone_verified ? "verified" : "not verified";
 function openWhatsApp(u) {
   waUser = u;
   $("waForm").reset(); say("waMsg", "");
   $("waTitle").textContent = u.name;
   put("waFace", avatar(u));
-  $("waTo").textContent = u.phone || "This person has not shared a WhatsApp number yet. They can do it in the mobile app: Profile, then WhatsApp messages.";
+  $("waTo").textContent = u.phone ? `${u.phone} (${checked(u)})` : "This person has not shared a WhatsApp number yet. They can do it in the mobile app: Profile, then WhatsApp messages.";
   $("waWrite").hidden = $("waSend").hidden = $("waText").disabled = !u.phone;
   $("waText").value = `Hello${/^Guest \d+$/.test(u.name) ? "" : " " + u.name}, `;
   put("waPast", "");
@@ -192,10 +193,18 @@ async function loadWhatsApp(box, userId) {
   } catch (e) { put(box, `<p class="msg error">${esc(e.message)}</p>`); }
 }
 // The WhatsApp page: everyone, with those who shared a number first.
-let waShow = "";
+let waShow = "", waAway = "";
+// Groups by whole days since the person last used the app: [id, label, from, up to].
+const AWAY = [["", "Any time", 0, Infinity], ["today", "Today", 0, 0], ["days", "1 to 6 days ago", 1, 6], ["weeks", "1 to 4 weeks ago", 7, 29],
+  ["months", "1 to 3 months ago", 30, 89], ["long", "Over 3 months ago", 90, Infinity]];
+const daysAway = u => Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - new Date(u.last_active).setHours(0, 0, 0, 0)) / 864e5));
+function awayText(u) {
+  const d = daysAway(u), ago = (n, word) => `${n} ${word}${n === 1 ? "" : "s"} ago`;
+  return d === 0 ? "today" : d === 1 ? "yesterday" : d < 7 ? ago(d, "day") : d < 30 ? ago(Math.floor(d / 7), "week") : d < 365 ? ago(Math.floor(d / 30), "month") : ago(Math.floor(d / 365), "year");
+}
 const waCard = u => `<article class="card acard wcard">
   <div class="top">${avatar(u)}<div><h2>${esc(u.name)}</h2><span class="state ${u.phone ? "on" : ""}">${u.phone ? "Ready to message" : "No number yet"}</span></div></div>
-  <div class="reach"><span>${icon("call")}${esc(u.phone || "Number not shared")}</span><span>${icon("cal")}Last active ${esc(when(u.last_active))}</span><span>${icon("bars")}${u.top_section ? "Mostly uses " + esc(u.top_section) : "Only opened the app"}</span></div>
+  <div class="reach"><span>${icon("call")}<span>${esc(u.phone || "Number not shared")}${u.phone ? ` <b class="wa-check ${u.phone_verified ? "yes" : ""}">${u.phone_verified ? "✓ Verified" : "Not verified"}</b>` : ""}</span></span><span>${icon("cal")}<span title="${esc(when(u.last_active))}">Last used ${awayText(u)}</span></span><span>${icon("bars")}${u.top_section ? "Mostly uses " + esc(u.top_section) : "Only opened the app"}</span></div>
   <button class="${u.phone ? "wa-send" : "edit"}" data-wa="${u.id}" aria-label="${u.phone ? "Send message to" : "Details for"} ${esc(u.name)}">${u.phone ? icon("chat") + "Send message" : "View details"}</button></article>`;
 function renderWhatsApp() {
   if (!$("waPeople")) return;
@@ -203,10 +212,19 @@ function renderWhatsApp() {
   put("waStats", [["App Users", users.length, "", "blue", "group", "group"], ["Ready to Message", ready, "", "green", "user", "grow"],
     ["No Number Yet", users.length - ready, "", "orange", "user", "wave"], ["Active This Week", users.filter(u => u.active).length, "", "purple", "cal", "group"]].map(statCard).join(""));
   $("waHow").hidden = ready > 0;
-  const list = users.filter(u => match(u, $("waSearch").value) && (!waShow || !!u.phone === (waShow === "yes"))).sort((a, b) => !a.phone - !b.phone);
+  const found = users.filter(u => match(u, $("waSearch").value) && (!waShow || !!u.phone === (waShow === "yes")));
+  const inGroup = ([, , from, to]) => found.filter(u => daysAway(u) >= from && daysAway(u) <= to);
+  const focused = document.activeElement?.dataset.away;
+  put("waAwayList", AWAY.map(g => `<button type="button" data-away="${g[0]}" aria-pressed="${g[0] === waAway}">${g[1]} <i>${inGroup(g).length}</i></button>`).join(""));
+  if (focused != null) $("waAwayList").querySelector(`[data-away="${focused}"]`).focus();
+  const list = inGroup(AWAY.find(g => g[0] === waAway)).sort((a, b) => !a.phone - !b.phone);
   put("waPeople", list.map(waCard).join("") || `<div class="card none">${icon("chat")}<h2>${users.length ? "No one matches" : "No app users yet"}</h2><p class="muted">${users.length ? "Try a different search or filter." : "People appear here when they open the mobile app."}</p></div>`);
 }
 on("waSearch", "input", renderWhatsApp);
+on("waAway", "click", e => {
+  const b = e.target.closest("button");
+  if (b) { waAway = b.dataset.away; renderWhatsApp(); }
+});
 on("waFilter", "click", e => {
   const b = e.target.closest("button");
   if (!b) return;
