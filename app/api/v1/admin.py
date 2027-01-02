@@ -1,5 +1,6 @@
 """Flask Admin Panel Blueprint. Everything except login needs a signed-in admin."""
 import hmac
+import time
 
 from flask import Blueprint, current_app, jsonify, request, session
 from itsdangerous import BadSignature, URLSafeTimedSerializer
@@ -9,15 +10,21 @@ from app.services import astrologer_service, usage_service
 
 admin_bp = Blueprint('admin', __name__)
 SESSION_SECONDS = 12 * 3600
+REMEMBER_SECONDS = 30 * 24 * 3600  # with "Remember me"
 
 
 def _tokens():
     return URLSafeTimedSerializer(current_app.secret_key, salt="admin-token")
 
 
+def signed_in():
+    """True while the website's login is still valid."""
+    return session.get("admin_until", 0) > time.time()
+
+
 def is_admin():
     """True for the website's session cookie or the Flutter admin's bearer token."""
-    if session.get("admin"):
+    if signed_in():
         return True
     token = request.headers.get("Authorization", "").removeprefix("Bearer ")
     try:
@@ -41,8 +48,9 @@ def admin_login():
     if not all(matches):
         return jsonify({"status": "error", "message": "Invalid username or password"}), 401
     session.clear()
-    session["admin"] = True
-    session.permanent = True
+    # Without "Remember me" the cookie also ends when the browser is closed.
+    session.permanent = bool(data.get("remember"))
+    session["admin_until"] = time.time() + (REMEMBER_SECONDS if session.permanent else SESSION_SECONDS)
     return jsonify({"status": "success", "message": "Login successful", "access_token": _tokens().dumps("admin")})
 
 

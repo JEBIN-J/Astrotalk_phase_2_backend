@@ -1,6 +1,7 @@
 """Admin panel website: one real page per section."""
-from flask import Blueprint, redirect, render_template, session
+from flask import Blueprint, redirect, render_template
 
+from app.api.v1.admin import signed_in
 from app.services import astrologer_service
 
 admin_site_bp = Blueprint("admin_site", __name__)
@@ -25,11 +26,11 @@ PAGES = [
 
 @admin_site_bp.route("/login", methods=["GET"])
 def login():
-    return redirect("/") if session.get("admin") else render_template("admin/login.html")
+    return redirect("/") if signed_in() else render_template("admin/login.html")
 
 
 def _show(template, page, **values):
-    if not session.get("admin"):
+    if not signed_in():
         return redirect("/login")
     return render_template(f"admin/{template}.html", page=page, pages=PAGES, **values)
 

@@ -19,7 +19,8 @@
     <div class="fields">
       <label>Full name<input name="name" maxlength="80" required></label>
       <label>Phone number<input name="phone" type="tel" maxlength="30" required></label>
-      <label>Email (optional)<input name="email" type="email" maxlength="120"></label>
+      <label>Email (login for the astrologer app)<input name="email" type="email" maxlength="120" required></label>
+      <label>Password<input name="password" type="text" minlength="8" maxlength="72" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
       <label>Experience (years)<input name="experience" type="number" min="0" max="80" step="1" required></label>
       <label>Price per minute (₹)<input name="price" type="number" min="0" max="100000" step="1" required></label>
       <label>Status<select name="active"><option value="1">Active</option><option value="">Hidden</option></select></label>

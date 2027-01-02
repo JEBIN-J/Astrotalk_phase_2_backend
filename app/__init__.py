@@ -11,7 +11,7 @@ from app.api.v1.horoscope import horoscope_bp
 from app.api.v1.places import places_bp
 from app.api.v1.ai_astro import ai_astro_bp
 from app.api.v1.reports import reports_bp
-from app.api.v1.admin import SESSION_SECONDS, admin_bp
+from app.api.v1.admin import REMEMBER_SECONDS, admin_bp
 from app.api.v1.usage import astrologers_bp, usage_bp
 from app.services import astrologer_service, usage_service
 # from app.api.v1.ai_vision import ai_vision_bp
@@ -29,7 +29,7 @@ def create_app(config_class=config) -> Flask:
     usage_service.init_db()
     astrologer_service.init_db()
     app.secret_key = usage_service.session_key()
-    app.config.update(SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(seconds=SESSION_SECONDS))
+    app.config.update(SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(seconds=REMEMBER_SECONDS))
 
     # Enable CORS for Flutter mobile, web and desktop clients
     CORS(app, resources={r"/*": {"origins": "*"}}, supports_credentials=True)

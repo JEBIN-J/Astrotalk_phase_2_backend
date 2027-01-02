@@ -92,3 +92,15 @@ def test_tracking_failure_never_breaks_the_app(phone, monkeypatch):
 def test_tracked_paths_exist(app):
     rules = {r.rule for r in app.url_map.iter_rules()}
     assert [p for p in usage_service.FEATURES if f"/api/v1/{p}" not in rules] == []
+
+
+@pytest.mark.parametrize("remember, days", [(False, 0.5), (True, 30)])
+def test_remember_me(app, monkeypatch, remember, days):
+    import time
+    client, now = app.test_client(), time.time()
+    r = client.post("/api/v1/admin/login", json={"username": "admin", "password": "s3cret", "remember": remember})
+    assert ("Expires=" in r.headers["Set-Cookie"]) == remember
+    assert client.get("/").status_code == 200
+    monkeypatch.setattr("app.api.v1.admin.time.time", lambda: now + days * 86400 + 5)
+    assert client.get("/api/v1/admin/stats").status_code == 401
+    assert client.get("/").headers["Location"] == "/login"

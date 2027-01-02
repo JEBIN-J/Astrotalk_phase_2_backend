@@ -1,0 +1,41 @@
+/* Login page only. Colours and base styles come from admin.css. */
+#login { min-height:100vh; min-height:100dvh; display:grid; grid-template-columns:1fr 1fr; max-width:none; margin:0; padding:0; --amber:#f3b32a; position:relative; overflow:hidden; background:linear-gradient(#040c30,#0a1c5a 42%,#1f4299 76%,#4a4f9c); }
+#login em { font-style:normal; }
+
+/* Night sky */
+.sky { position:relative; overflow:hidden; display:grid; place-items:center; padding:24px 20px 130px; color:#fff; background:radial-gradient(ellipse 42% 38% at 50% 32%,#3d2a8a8c,#0000),radial-gradient(ellipse 30% 16% at 22% 20%,#3a5bc04d,#0000),radial-gradient(ellipse 26% 20% at 82% 44%,#5a3fa84d,#0000); }
+.stars { position:absolute; inset:0; fill:#dfe8ff; } .dawn { position:absolute; left:0; bottom:0; width:100%; height:clamp(150px,34vh,260px); }
+.brand { position:relative; width:100%; text-align:center; }
+.wheel { position:relative; width:min(420px,82%,56vh); aspect-ratio:1/.75; min-height:0; margin:0 auto; } .ring { width:100%; overflow:visible; color:#e0b06a; -webkit-mask:linear-gradient(#000 52%,#0000 78%); mask:linear-gradient(#000 52%,#0000 78%); }
+.ring text { fill:#f7d596; stroke:none; font:30px "Segoe UI Symbol","Noto Sans Symbols 2","Noto Sans Symbols","Apple Symbols",sans-serif; text-anchor:middle; }
+.wheel .om { position:absolute; left:50%; top:66.700%; width:43%; height:auto; aspect-ratio:1; transform:translate(-50%,-50%); color:var(--amber); filter:drop-shadow(0 0 14px #f3b32a59); }
+.word { position:relative; display:block; font:700 clamp(40px,5vw,68px)/1.1 Georgia,"Times New Roman",serif; text-shadow:0 3px 14px #050f3899; } .word em { background:linear-gradient(#ffd368,#ef9f14); -webkit-background-clip:text; background-clip:text; color:transparent; text-shadow:none; }
+.tag { display:flex; align-items:center; justify-content:center; gap:16px; margin:6px 0 26px; font-size:19px; } .tag::before, .tag::after { content:""; width:70px; height:2px; background:linear-gradient(90deg,#0000,var(--amber)); } .tag::after { transform:scaleX(-1); }
+.kinds { display:flex; justify-content:center; flex-wrap:wrap; gap:14px 28px; padding:0; list-style:none; font-size:14px; font-weight:500; } .kinds li { display:grid; justify-items:center; gap:7px; width:92px; padding:12px 4px 9px; border:1px solid #9db4ee66; border-radius:12px; background:linear-gradient(#16347fa6,#0a1d54b3); box-shadow:0 6px 16px #050f3859,inset 0 1px 0 #ffffff26; }
+.kinds svg { width:40px; height:40px; fill:none; stroke:#f7c552; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; } .digits text { fill:#f7c552; stroke:none; font:700 10px Figtree,sans-serif; text-anchor:middle; }
+
+/* Form side */
+.entry { position:relative; display:grid; place-items:center; padding:70px 24px 50px; border-radius:160px 0 0 0/220px 0 0 0; background:linear-gradient(135deg,#fff,#faf6f3); }
+.swoop { position:absolute; left:calc(50% - 150px); top:0; width:360px; pointer-events:none; }
+.curl, .mandala { position:absolute; pointer-events:none; } .curl.end { right:0; bottom:0; width:260px; }
+.mandala { right:-70px; top:-70px; width:230px; color:#e3ab69; opacity:.55; clip-path:inset(70px 70px 0 0); }
+#loginForm { position:relative; width:100%; max-width:470px; padding:52px 32px 32px; border-radius:22px; background:linear-gradient(#f8f9ff,#fff); box-shadow:0 14px 40px #1b2f6630,inset 0 0 0 1px #fff; text-align:center; }
+#loginForm::before { content:""; position:absolute; inset:-2px 0 auto; height:60px; border-radius:22px 22px 0 0; border:2px solid var(--amber); border-bottom:0; -webkit-mask:linear-gradient(#000,#0000 70%); mask:linear-gradient(#000,#0000 70%); pointer-events:none; }
+.crest { position:absolute; left:50%; top:-32px; display:grid; place-items:center; width:68px; height:68px; transform:translateX(-50%); border-radius:16px; background:linear-gradient(145deg,#2a4586,#0a1a48); box-shadow:0 6px 16px #0a1f4d4d; } .crest svg { width:44px; height:44px; fill:#fff; }
+#loginForm h1 { font-size:36px; color:#0a1c50; } #loginForm h1 em { color:#c96d00; } #loginForm .muted { margin-top:6px; font-size:16px; }
+.lotus { display:flex; align-items:center; justify-content:center; gap:18px; margin:12px 0 18px; } .lotus::before, .lotus::after { content:""; width:76px; height:2px; background:linear-gradient(90deg,#0000,var(--amber)); } .lotus::after { transform:scaleX(-1); } .lotus svg { width:40px; height:28px; fill:none; stroke:#e79a14; stroke-width:1.6; stroke-linejoin:round; stroke-linecap:round; }
+.field { position:relative; margin-bottom:14px; } .field > svg { position:absolute; left:18px; top:13px; width:23px; height:23px; fill:#33415f; pointer-events:none; }
+.field input { margin:0; height:50px; padding:0 54px; border:1.5px solid #b9c3dd; border-radius:14px; font-size:17px; } .field input::placeholder { color:#66718c; opacity:1; } .field input:focus { outline:0; border-color:#5b7fe8; box-shadow:0 0 0 3px #5b7fe833; }
+#peek { position:absolute; right:7px; top:5px; display:grid; place-items:center; width:42px; height:40px; padding:0; border:0; border-radius:9px; background:none; } #peek svg { width:24px; height:24px; fill:none; stroke:#33415f; stroke-width:1.9; stroke-linecap:round; } #peek[aria-pressed=true] .slash { display:none; }
+.extras { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; margin:2px 0 18px; } .extras label { display:flex; align-items:center; gap:10px; margin:0; font-weight:500; cursor:pointer; } .extras input { width:20px; height:20px; margin:0; accent-color:#c96d00; }
+#forgot { padding:4px 0; border:0; background:none; color:#0757c4; font-weight:600; } #forgot:hover { text-decoration:underline; }
+#forgotHelp { margin:-6px 0 18px; padding:11px 14px; border-radius:10px; background:#eef3ff; text-align:left; font-size:14.5px; }
+#loginForm .primary { display:flex; align-items:center; justify-content:center; gap:14px; width:100%; min-height:56px; border-radius:16px; background:linear-gradient(135deg,#e99600,#cc6a00 55%,#a84300); box-shadow:0 6px 16px #a8430040; font-size:21px; font-weight:700; } #loginForm .primary:hover { filter:brightness(.94); } #loginForm .primary svg { width:26px; height:26px; fill:none; stroke:currentColor; stroke-width:2.200; stroke-linecap:round; stroke-linejoin:round; }
+
+@media (max-width:1020px) { .kinds { gap:12px; } .kinds li { width:86px; } }
+@media (max-height:700px) and (min-width:821px) { .sky { padding-bottom:80px; } .tag { margin-bottom:16px; } .entry { padding-block:50px 24px; } #loginForm { padding-block:44px 22px; } }
+@media (max-width:820px) {
+  #login { grid-template-columns:minmax(0,1fr); grid-template-rows:auto 1fr; }
+  .sky { padding:22px 16px 62px; } .dawn { height:110px; } .kinds, .swoop { display:none; } .wheel { width:220px; } .word { font-size:38px; } .tag { margin:2px 0 0; font-size:16px; }
+  .entry { padding:62px 16px 60px; align-items:start; border-radius:0; } .curl.end { width:170px; } #loginForm { padding:48px 20px 24px; } #loginForm h1 { font-size:30px; }
+}

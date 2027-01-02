@@ -11,7 +11,7 @@ function skills(a) {
   return `<ul class="tags">${chips(a.specialties.slice(0, SHOWN))}${rest.length ? `<li class="extra"><button type="button" data-more aria-label="Show ${rest.length} more skills">+${rest.length} more</button></li><template>${chips(rest)}</template>` : ""}</ul>`;
 }
 const card = a => `<article class="card acard${a.active ? "" : " dim"}">
-  <div class="top">${face(a)}<div><h2>${esc(a.name)}</h2><span class="state ${a.active ? "on" : ""}">${a.active ? "Active" : "Hidden"}</span></div>
+  <div class="top">${face(a)}<div><h2>${esc(a.name)}</h2><span class="state ${a.active ? "on" : ""}">${a.active ? "Active" : "Hidden"}</span>${a.can_login ? "" : ` <span class="state">No app login</span>`}</div>
     <button class="dots" data-astro="${a.id}" aria-label="More actions for ${esc(a.name)}">•••</button></div>
   <dl class="nums"><div><dt>Experience</dt><dd>${a.experience} year${a.experience === 1 ? "" : "s"}</dd></div><div><dt>Price</dt><dd>₹${num(a.price)}<small>/min</small></dd></div></dl>
   <h3>Skills</h3>${skills(a)}
@@ -48,6 +48,9 @@ function openAstrologer(a = null) {
     f.active.value = a.active ? "1" : "";
     for (const k of ["specialties", "languages"]) f[k].forEach(box => box.checked = a[k].includes(box.value));
   }
+  // Saved passwords can't be shown, only replaced.
+  f.password.required = !a;
+  f.password.placeholder = !a ? "At least 8 characters" : a.can_login ? "Leave blank to keep the current one" : "Set one to allow app login";
   say("astroMsg", ""); say("astroDone", "");
   showPhoto();
   $("astroBox").showModal();

@@ -7,21 +7,89 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="{{ url_for('static', filename='admin/admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='admin/login.css') }}">
 </head>
 <body>
 {% include "admin/_icons.html" %}
-<section id="login">
-  <div class="navy"><svg class="hills"><use href="#hills"/></svg>
-    <div class="logo"><svg><use href="#logo"/></svg><b>Astro<em>Talk</em></b><span>Astrology Platform</span></div></div>
-  <form id="loginForm">
-    <h1>Admin login</h1>
-    <p class="muted">Sign in to open the dashboard.</p>
-    <label>Username<input name="username" autocomplete="username" required autofocus></label>
-    <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-    <button class="primary">Log in</button>
-    <p class="msg" id="loginMsg" role="status"></p>
-  </form>
-</section>
+<main id="login">
+  <section class="sky">
+    <svg class="stars" aria-hidden="true" width="100%" height="100%">
+      {% for x, y, r, o in [(45.3,38.5,0.8,1),(50.8,40.4,0.6,1),(62.7,54.1,0.5,1),(30.7,7.1,1.3,0.45),(59.4,27.5,0.8,0.6),(62.1,56.7,0.5,0.45),(4.5,59.9,1,0.45),(77.3,22.9,1,0.6),(51.9,43.9,0.8,0.45),(65.9,31.6,0.7,1),(98.8,67.7,0.5,0.8),(31.9,16.4,0.7,0.45),(7.9,52.3,0.8,0.45),(84.0,26.9,0.5,0.45),(21.9,63.1,0.5,1),(37.8,48.5,0.8,0.45),(56.5,14.3,1.3,0.8),(34.0,21.9,0.5,1),(75.3,8.9,0.6,0.45),(2.1,32.2,0.8,0.6),(67.8,13.6,1,0.6),(97.6,52.6,0.8,1),(12.4,29.2,0.6,0.45),(27.4,66.1,1,0.8),(98.8,2.3,0.6,1),(98.6,41.3,1,0.45),(5.1,10.8,0.8,0.8),(1.9,41.9,0.7,1),(8.2,7.0,1,0.6),(2.5,25.7,1,1),(13.5,40.3,1,0.6),(85.9,13.2,0.6,0.8),(90.0,55.8,0.6,0.6),(16.5,43.1,1,0.6),(68.3,27.0,0.8,0.45),(42.3,8.0,0.5,0.8),(24.4,48.2,0.7,1),(81.7,41.0,0.7,0.6),(92.1,66.5,0.6,0.6),(48.0,44.8,1,0.45),(28.5,62.5,0.6,0.45),(7.8,28.6,0.6,0.45),(5.6,19.9,1,0.6),(10.0,10.3,0.8,0.8),(65.4,47.3,1,0.6),(58.8,62.9,0.8,0.8),(69.7,65.5,0.5,0.45),(48.3,49.9,0.7,0.6),(98.9,6.0,1,0.8),(73.2,61.3,1.3,0.6),(78.7,62.3,0.7,0.45),(68.1,61.4,0.8,0.45),(85.6,39.4,1,1),(38.2,1.8,0.5,0.45),(9.9,8.7,0.7,1),(72.4,27.0,1.3,1),(44.2,57.2,0.5,0.45),(31.4,6.9,0.5,0.6),(94.8,8.6,1,1),(26.1,1.8,0.7,0.6),(67.5,14.6,0.6,0.8),(65.7,30.6,0.6,0.8),(40.7,17.8,1.3,1),(79.8,51.6,0.6,0.6),(38.7,40.1,0.7,0.6),(14.3,34.3,0.5,0.45),(94.1,19.5,0.6,0.45),(45.2,19.4,0.6,1),(38.5,35.8,1.3,0.8),(71.2,57.4,1,1),(32.4,56.5,0.7,0.45),(67.5,19.8,0.7,0.8),(64.6,38.8,1.3,0.6),(40.7,13.7,0.7,0.6),(77.4,54.4,1.3,0.45),(44.8,43.2,1.3,0.8),(94.9,46.9,0.6,1),(26.1,48.9,0.8,0.45),(18.6,19.2,0.7,0.6),(39.6,54.1,0.6,0.45),(41.2,60.8,0.8,0.6),(45.1,14.2,0.5,1),(54.9,44.7,1,0.8),(46.4,44.6,0.6,0.45),(71.7,55.8,1.3,0.45),(21.9,61.3,0.5,0.8),(53.6,54.0,0.7,0.8),(90.2,58.3,0.7,0.45),(4.6,23.9,0.8,0.8),(48.8,2.9,0.5,1),(79.4,12.6,0.7,0.6),(47.1,68.0,1.3,1),(93.7,34.0,1.3,0.45),(75.3,30.4,1,0.8),(82.5,38.6,0.6,0.8)] %}<circle cx="{{ x }}%" cy="{{ y }}%" r="{{ r }}" opacity="{{ o }}"/>{% endfor %}
+      {% for x, y in [(9, 24), (90, 33), (81, 9), (17, 55), (94, 58)] %}<svg x="{{ x }}%" y="{{ y }}%" overflow="visible"><path d="M0-8 1.200-1.200 8 0 1.200 1.200 0 8-1.200 1.200-8 0-1.200-1.200Z"/></svg>{% endfor %}
+    </svg>
+    <svg class="dawn" viewBox="0 0 620 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <defs>
+        <radialGradient id="glow" cx=".5" cy=".55" r=".5"><stop offset="0" stop-color="#ffe9b0"/><stop offset=".16" stop-color="#ffb14f"/><stop offset=".42" stop-color="#e8804f" stop-opacity=".62"/><stop offset=".7" stop-color="#9a5a8c" stop-opacity=".3"/><stop offset="1" stop-color="#3a3f9a" stop-opacity="0"/></radialGradient>
+        <radialGradient id="halo"><stop offset=".25" stop-color="#fff6d0"/><stop offset=".45" stop-color="#ffd98a" stop-opacity=".6"/><stop offset="1" stop-color="#ffb14f" stop-opacity="0"/></radialGradient>
+        {% for id, a, b in [("r1", "#6a5a9c", "#4a4a92"), ("r2", "#3d4f98", "#24407f"), ("r3", "#1f3a7c", "#122a63"), ("r4", "#0f2458", "#050f33")] %}<linearGradient id="{{ id }}" x2="0" y2="1"><stop stop-color="{{ a }}"/><stop offset="1" stop-color="{{ b }}"/></linearGradient>{% endfor %}
+      </defs>
+      <ellipse cx="310" cy="120" rx="310" ry="124" fill="url(#glow)"/>
+      <path fill="url(#r1)" opacity=".75" d="M0 131 16 126 35 122 52 126 73 136 92 130 116 123 137 129 163 133 178 128 197 119 214 125 234 130 253 126 275 119 293 124 316 132 325 125 337 117 355 125 377 130 398 125 423 121 437 127 455 129 465 127 478 124 499 129 525 133 538 127 553 120 567 127 583 132 604 123 628 119V200H0Z"/>
+      <circle cx="310" cy="132" r="52" fill="url(#halo)"/><circle cx="310" cy="132" r="17" fill="#fffbe2"/>
+      <path fill="url(#r2)" d="M0 145 26 139 58 135 70 144 86 148 100 139 118 130 136 136 158 146 182 142 211 136 223 141 237 148 262 143 293 133 308 136 327 142 347 137 373 133 389 138 409 144 430 135 456 127 470 142 486 149 505 139 528 135 548 141 573 144 588 137 607 133 621 137 637 144V200H0Z"/>
+      <path fill="url(#r3)" d="M0 166 26 157 58 148 75 157 96 163 119 158 147 150 160 159 177 167 192 159 210 146 227 163 249 170 276 156 308 145 323 156 340 167 355 157 374 145 391 151 411 163 441 156 478 150 497 156 522 166 536 158 553 146 581 161 614 168 644 155 680 147V200H0Z"/>
+      <path fill="url(#r4)" d="M0 175 32 170 72 168 104 173 143 182 169 174 201 167 237 178 281 189 302 179 329 171 345 178 365 188 401 181 445 169 479 180 519 189 538 181 562 177 582 185 608 188 643 178 685 174V200H0Z"/>
+    </svg>
+    <div class="brand">
+      <div class="wheel">
+        <svg class="ring" viewBox="-200 -200 400 400" aria-hidden="true" fill="none" stroke="currentColor">
+          <circle r="197" stroke-width="1.600"/><circle r="191" stroke-width=".6"/><circle r="131" stroke-width="1.400"/><circle r="126" stroke-width=".6"/><circle r="104" stroke-width=".5" stroke-dasharray="1 5" stroke-linecap="round"/>
+          <circle r="194" stroke-width="6" stroke-dasharray=".8 9.358" opacity=".55"/>
+          {% for sign in "♈♉♊♋♌♍♎♏♐♑♒♓" %}<g transform="rotate({{ loop.index0 * 30 }})"><path d="M0-131V-191" transform="rotate(15)"/><path d="M0-126V-88" transform="rotate(15)" stroke-width=".5" opacity=".6"/><circle cy="-126" r="2.200" fill="currentColor" transform="rotate(15)"/><text y="-149" transform="rotate({{ loop.index0 * -30 }} 0 -160)">{{ sign }}&#xFE0E;</text></g>{% endfor %}
+        </svg>
+        <svg class="om" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
+          {% for n in range(12) %}<path transform="rotate({{ n * 30 + 15 }})" stroke-width="2.600" opacity=".75" d="M-13-64C-11-76-3-80 0-89 3-80 11-76 13-64"/>{% endfor %}
+          {% for n in range(12) %}<path transform="rotate({{ n * 30 }})" stroke-width="4.600" fill="#0d1a52" d="M-17-60C-16-76-4-84 0-97 4-84 16-76 17-60"/>{% endfor %}
+          <circle r="60" stroke-width="4.600" fill="#0d1a52"/><circle r="53" stroke-width="1.400"/>
+          <text y="28" font-size="80" text-anchor="middle" fill="currentColor" stroke-width="2.400" font-family="'Nirmala UI','Noto Sans Devanagari',sans-serif">ॐ</text>
+        </svg>
+      </div>
+      <b class="word">Astro<em>Talk</em></b>
+      <p class="tag"><span>Astrology Platform</span></p>
+      <ul class="kinds">
+        <li><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17"/><circle cx="20" cy="20" r="10.500"/><circle cx="20" cy="20" r="4"/><path d="M20 3v6.500M20 30.500V37M3 20h6.500M30.500 20H37M8 8l4.500 4.500M27.500 27.500 32 32M32 8l-4.500 4.500M12.500 27.500 8 32M20 16v-6M20 30v-6M16 20h-6M30 20h-6"/></svg>Kundli</li>
+        <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="7.500" y="7.500" width="25" height="25" rx="6" transform="rotate(45 20 20)"/><g class="digits"><text x="20" y="14.500">9</text><text x="11.500" y="24">6</text><text x="28.500" y="24">3</text><text x="20" y="33">1</text></g></svg>Numerology</li>
+        <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="5" y="6" width="21" height="29" rx="3"/><path d="M29 9.500 33 10.500a2.500 2.500 0 0 1 2 3L31.500 32a2.500 2.500 0 0 1-2.500 2M15.500 14l2 4.200 4.500.500-3.300 3.200.800 4.600-4-2.200-4 2.200.800-4.600L9 18.700l4.500-.500z"/></svg>Tarot</li>
+        <li><svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="7" width="32" height="28" rx="3"/><path d="M4 15.500h32M12 3.500V10M20 3.500V10M28 3.500V10"/><path stroke-width="3" d="M11 22h.010M17 22h.010M23 22h.010M29 22h.010M11 28.500h.010M17 28.500h.010M23 28.500h.010"/></svg>Panchang</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="entry">
+    <svg class="curl end" viewBox="0 0 260 120" aria-hidden="true"><path fill="#fbd47c" d="M150 120C200 92 232 50 260 20V120Z"/><path fill="#f3b32a" d="M0 120C120 108 210 88 260 34V120Z"/><path fill="#081a4c" d="M50 120C150 112 220 96 260 56V120Z"/></svg>
+    <svg class="mandala" viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor"><circle r="22"/><circle r="44"/><circle r="70"/><circle r="74"/>{% for n in range(16) %}<g transform="rotate({{ n * 22.5 }})"><path d="M0-22C9-30 9-38 0-44C-9-38-9-30 0-22M0-44C13-54 11-64 0-70C-11-64-13-54 0-44M0-74C16-80 10-92 0-98C-10-92-16-80 0-74"/><circle cy="-84" r="2.500"/></g>{% endfor %}</svg>
+
+    <form id="loginForm">
+      <span class="crest"><svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="17" cy="11" r="7"/><path d="M4 34c0-9 5-14 13-14 3 0 5.500.700 7.500 2A10 10 0 0 0 19 34z"/><circle cx="29" cy="28" r="5" fill="none" stroke="#fbe3b4" stroke-width="3.600"/><path stroke="#fbe3b4" stroke-width="3" d="M29 19.500v3M29 33.500v3M20.500 28h3M34.500 28h3M23 22l2 2M33 32l2 2M35 22l-2 2M25 32l-2 2"/></svg></span>
+      <h1>Admin <em>Login</em></h1>
+      <p class="muted">Sign in to access the admin dashboard</p>
+      <div class="lotus" aria-hidden="true"><svg viewBox="0 0 40 28"><path d="M20 3c6 6 6 15 0 22-6-7-6-16 0-22ZM11 7c-2 8 2 15 9 18M29 7c2 8-2 15-9 18M11 7c3 1 4.500 2.500 6 4.500M29 7c-3 1-4.500 2.500-6 4.500M3 14c1 7 8 11 17 11M37 14c-1 7-8 11-17 11M3 14c3-.500 5 0 7.500 1.500M37 14c-3-.500-5 0-7.500 1.500"/></svg></div>
+      <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7.500" r="4.500"/><path d="M3 21c0-5 3.500-8 9-8s9 3 9 8z"/></svg>
+        <input name="username" placeholder="Username" aria-label="Username" autocomplete="username" autocapitalize="none" required autofocus></div>
+      <div class="field"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zm2.300 0h5.400V7a2.700 2.700 0 0 0-5.400 0zM12 14a1.500 1.500 0 0 0-.800 2.800V19h1.600v-2.200A1.500 1.500 0 0 0 12 14z"/></svg>
+        <input name="password" id="pass" type="password" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+        <button type="button" id="peek" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.500-4.500 6-7 10-7s7.500 2.500 10 7c-2.500 4.500-6 7-10 7s-7.500-2.500-10-7z"/><circle cx="12" cy="12" r="3.200"/><path class="slash" d="M4 3.500 20 20.500"/></svg></button></div>
+      <div class="extras"><label><input type="checkbox" name="remember">Remember me</label><button type="button" id="forgot" aria-expanded="false" aria-controls="forgotHelp">Forgot Password?</button></div>
+      <p id="forgotHelp" hidden>The password is kept on the server. Set a new <b>ADMIN_PASSWORD</b> in the backend's <b>.env</b> file, then restart the backend.</p>
+      <button class="primary"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 7V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-2M3 12h11M10.500 8.500 14 12l-3.500 3.500"/></svg>Log In</button>
+      <p class="msg" id="loginMsg" role="alert"></p>
+    </form>
+  </section>
+  <svg class="swoop" viewBox="-150 0 360 230" aria-hidden="true">
+    <defs><linearGradient id="gold" x2="1"><stop stop-color="#f7c552"/><stop offset=".5" stop-color="#f0a81e"/><stop offset="1" stop-color="#f7c552"/></linearGradient></defs>
+    <path fill="url(#gold)" d="M0 220C0 98 67 0 160 0H206C96 14 14 96 0 220Z"/>
+    <path fill="url(#gold)" d="M-140 0C-92 46 22 62 128 0Z"/><path fill="#122c70" d="M-124 0C-80 34 18 46 106 0Z"/>
+  </svg>
+</main>
 <script src="{{ url_for('static', filename='admin/admin.js') }}"></script>
+<script>
+on("peek", "click", () => {
+  const show = $("pass").type === "password";
+  $("pass").type = show ? "text" : "password";
+  $("peek").setAttribute("aria-pressed", show);
+  $("peek").setAttribute("aria-label", show ? "Hide password" : "Show password");
+});
+on("forgot", "click", () => $("forgot").setAttribute("aria-expanded", !($("forgotHelp").hidden = !$("forgotHelp").hidden)));
+</script>
 </body>
 </html>
