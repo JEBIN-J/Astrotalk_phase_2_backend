@@ -95,14 +95,14 @@ function userTable(list) {
   if (!users.length) return '<p class="muted">No one has used the app since tracking was added. People appear here as soon as they open the updated app.</p>';
   if (!list.length) return '<p class="muted">No users match.</p>';
   return `<table class="people"><thead><tr><th>#</th><th>Name</th><th>Most used</th><th>Activity</th><th>Joined</th><th>Status</th><th>Actions</th></tr></thead><tbody>` + list.map(u =>
-    `<tr><td>${users.indexOf(u) + 1}</td><td><div class="cell">${avatar(u)}<a class="name" href="/users/${u.id}">${esc(u.name)}</a></div></td>
+    `<tr><td>${users.indexOf(u) + 1}</td><td><div class="cell">${avatar(u)}<div><a class="name" href="/users/${u.id}">${esc(u.name)}</a>${u.phone ? `<div class="muted">${esc(u.phone)}</div>` : ""}</div></div></td>
       <td><div class="cell">${icon("bars")}${esc(u.top_section || "Only opened the app")}</div></td><td><span class="plan">${num(u.uses)} use${u.uses === 1 ? "" : "s"}</span></td>
       <td><div class="cell">${icon("cal")}${esc(day(u.joined))}</div></td><td><span class="plan ${u.active ? "on" : "off"}">${u.active ? "Active" : "Inactive"}</span></td>
       <td><button class="dots" data-user="${u.id}" aria-label="Actions for ${esc(u.name)}">•••</button></td></tr>`).join("") + "</tbody></table>";
 }
 const initials = n => n.trim().split(/\s+/).map(w => w[0]).slice(0, 2).join("").toUpperCase();
 const day = s => new Date(s.length === 10 ? s + "T00:00" : s).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-const match = (u, q) => `${u.name} ${u.profile.place_of_birth || ""} ${u.top_section || ""}`.toLowerCase().includes(q.trim().toLowerCase());
+const match = (u, q) => `${u.name} ${u.phone || ""} ${u.profile.place_of_birth || ""} ${u.top_section || ""}`.toLowerCase().includes(q.trim().toLowerCase());
 const renderUsers = () => { if ($("allUsers")) put("allUsers", userTable(users.filter(u => match(u, $("filter").value)))); };
 
 function renderAll() {
@@ -115,6 +115,7 @@ function renderAll() {
     .map(([l, v, ic, c, p]) => `<div><span class="round ${c}">${icon(ic, ic === "cal" ? "" : "f")}</span><span>${l}<strong>${num(v)} ${p ? `<span>(${share(v)})</span>` : ""}</strong></span></div>`).join(""));
   if ($("growth")) { lineChart("growth", s.user_growth.map(p => ({ label: p.month, value: p.users })), 340, 172); renderDonut(); }
   renderUsers();
+  renderWhatsApp();
   put("recent", userTable(users.slice(0, 5)));
   put("alerts", (s.alerts || []).map(a => `<li><b>${esc(a.title)}</b><span class="muted">${esc(a.detail)}</span></li>`).join("") || '<li class="muted">No alerts.</li>');
   if (PATH === "/notifications") sessionStorage.setItem("alertsRead", "1");
@@ -160,13 +161,72 @@ async function loadPerson() {
   if (!$("person")) return;
   try {
     const u = await api("/api/v1/admin/users/" + $("person").dataset.user), p = u.profile;
-    put("person", `<div class="who">${avatar(u)}<div><h2>${esc(u.name)}</h2><span class="muted">Last active ${esc(when(u.last_active))}</span></div></div>
+    put("person", `<div class="who">${avatar(u)}<div><h2>${esc(u.name)}</h2><span class="muted">Last active ${esc(when(u.last_active))}</span></div>${u.phone ? `<button class="primary" id="waOpen" style="margin-left:auto">Send WhatsApp message</button>` : ""}</div>
       <div class="stats">${[["Calculations", u.uses, "", "purple", "kundli", "kundli"], ["App Opens", u.app_opens, "", "green", "home", "grow"], ["Days Active", u.days, "", "blue", "cal", "group"]].map(statCard).join("")}</div>`);
-    put("uProfile", facts([["Born", p.date_of_birth ? [day(p.date_of_birth), p.time_of_birth?.slice(0, 5)].filter(Boolean).join(", ") : "Not entered"], ["Birth place", p.place_of_birth || "Not entered"],
+    on("waOpen", "click", () => openWhatsApp(u));
+    loadWhatsApp("waHistory", u.id);
+    put("uProfile", facts([["WhatsApp", u.phone || "Number not shared"], ["Born", p.date_of_birth ? [day(p.date_of_birth), p.time_of_birth?.slice(0, 5)].filter(Boolean).join(", ") : "Not entered"], ["Birth place", p.place_of_birth || "Not entered"],
       ["Device", u.platform || "Unknown"], ["First seen", when(u.joined)], ["Status", u.active ? "Active" : "Inactive"]]));
     put("uSections", usageTable(u.sections, "Section", [["Opened", "opens"], ["Used", "uses"]]));
   } catch (e) { put("person", `<p class="msg error">${esc(e.message)}</p>`); }
 }
+/* ---------- WhatsApp ---------- */
+let waUser;
+function openWhatsApp(u) {
+  waUser = u;
+  $("waForm").reset(); say("waMsg", "");
+  $("waTitle").textContent = u.name;
+  put("waFace", avatar(u));
+  $("waTo").textContent = u.phone || "This person has not shared a WhatsApp number yet. They can do it in the mobile app: Profile, then WhatsApp messages.";
+  $("waWrite").hidden = $("waSend").hidden = $("waText").disabled = !u.phone;
+  $("waText").value = `Hello${/^Guest \d+$/.test(u.name) ? "" : " " + u.name}, `;
+  put("waPast", "");
+  loadWhatsApp("waPast", u.id);
+  $("waBox").showModal();
+}
+async function loadWhatsApp(box, userId) {
+  try {
+    const list = await api(`/api/v1/admin/users/${userId}/whatsapp`), label = { sent: "Sent", opened: "Opened in WhatsApp", failed: "Failed" };
+    if (box === "waPast" && waUser.id !== userId) return;
+    put(box, list.map(m => `<article><div><b>${esc(m.sender)}</b> <span class="${m.status === "failed" ? "bad" : "muted"}">${label[m.status]}</span><div>${esc(m.message)}</div></div><time datetime="${m.at}">${esc(when(m.at))}</time></article>`).join("") || '<p class="muted">No messages yet.</p>');
+  } catch (e) { put(box, `<p class="msg error">${esc(e.message)}</p>`); }
+}
+// The WhatsApp page: everyone, with those who shared a number first.
+let waShow = "";
+const waCard = u => `<article class="card acard wcard">
+  <div class="top">${avatar(u)}<div><h2>${esc(u.name)}</h2><span class="state ${u.phone ? "on" : ""}">${u.phone ? "Ready to message" : "No number yet"}</span></div></div>
+  <div class="reach"><span>${icon("call")}${esc(u.phone || "Number not shared")}</span><span>${icon("cal")}Last active ${esc(when(u.last_active))}</span><span>${icon("bars")}${u.top_section ? "Mostly uses " + esc(u.top_section) : "Only opened the app"}</span></div>
+  <button class="${u.phone ? "wa-send" : "edit"}" data-wa="${u.id}" aria-label="${u.phone ? "Send message to" : "Details for"} ${esc(u.name)}">${u.phone ? icon("chat") + "Send message" : "View details"}</button></article>`;
+function renderWhatsApp() {
+  if (!$("waPeople")) return;
+  const ready = users.filter(u => u.phone).length;
+  put("waStats", [["App Users", users.length, "", "blue", "group", "group"], ["Ready to Message", ready, "", "green", "user", "grow"],
+    ["No Number Yet", users.length - ready, "", "orange", "user", "wave"], ["Active This Week", users.filter(u => u.active).length, "", "purple", "cal", "group"]].map(statCard).join(""));
+  $("waHow").hidden = ready > 0;
+  const list = users.filter(u => match(u, $("waSearch").value) && (!waShow || !!u.phone === (waShow === "yes"))).sort((a, b) => !a.phone - !b.phone);
+  put("waPeople", list.map(waCard).join("") || `<div class="card none">${icon("chat")}<h2>${users.length ? "No one matches" : "No app users yet"}</h2><p class="muted">${users.length ? "Try a different search or filter." : "People appear here when they open the mobile app."}</p></div>`);
+}
+on("waSearch", "input", renderWhatsApp);
+on("waFilter", "click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  waShow = b.dataset.show;
+  for (const x of $("waFilter").children) x.setAttribute("aria-pressed", x === b);
+  renderWhatsApp();
+});
+on("waPeople", "click", e => { const b = e.target.closest("[data-wa]"); if (b) openWhatsApp(users.find(u => u.id === +b.dataset.wa)); });
+on("waClose", "click", () => $("waBox").close());
+onSubmit("waForm", "waMsg", async f => {
+  const r = await api(`/api/v1/admin/users/${waUser.id}/whatsapp`, { message: f.message });
+  if (r.url) {
+    say("waMsg", "WhatsApp opened in a new tab. Press send there. ", "ok");
+    // Also a link, in case the browser blocked the new tab.
+    $("waMsg").insertAdjacentHTML("beforeend", `<a href="${esc(r.url)}" target="_blank" rel="noopener">Open WhatsApp</a>`);
+    open(r.url, "_blank", "noopener");
+  } else { $("waText").value = ""; say("waMsg", "Message sent to WhatsApp.", "ok"); }
+  loadWhatsApp("waPast", waUser.id);
+  if ($("waHistory")) loadWhatsApp("waHistory", waUser.id);
+});
 const when = s => new Date(s).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const born = d => [d.name, [d.date_of_birth || d.dob, d.time_of_birth?.slice(0, 5)].filter(Boolean).join(" "), d.place_of_birth || d.place].filter(Boolean).join(", ");
 function describe(d) {
@@ -244,7 +304,8 @@ if ($("panel")) document.addEventListener("click", e => {
   if (e.target.closest("#me")) return openMenu($("me"), [["Refresh data", load], ["Settings", () => location.href = "/settings"], ["Log out", logout]]);
   const b = e.target.closest("[data-user].dots");
   if (b) {
-    openMenu(b, [["View activity", () => location.href = "/users/" + b.dataset.user]]);
+    const u = users.find(u => u.id === +b.dataset.user);
+    openMenu(b, [["View activity", () => location.href = "/users/" + u.id], ...(u.phone ? [["Send WhatsApp message", () => openWhatsApp(u)]] : [])]);
   }
 });
 if ($("panel")) document.addEventListener("keydown", e => { if (e.key === "Escape") { $("menu").hidden = $("found").hidden = true; $("panel").classList.remove("open"); } });

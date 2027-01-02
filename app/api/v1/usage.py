@@ -1,7 +1,7 @@
 """What the mobile app's home screen needs: section tracking, feedback and the astrologer list."""
 from flask import Blueprint, current_app, jsonify, request
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from app.services import astrologer_service, usage_service
+from app.services import astrologer_service, usage_service, whatsapp_service
 
 usage_bp = Blueprint("usage", __name__)
 astrologers_bp = Blueprint("astrologers", __name__)
@@ -32,6 +32,20 @@ def send_feedback():
     if not saved:
         return jsonify({"detail": "You have sent a lot of feedback today. Please try again tomorrow"}), 429
     return jsonify({"status": "success"}), 201
+
+
+@usage_bp.route("/whatsapp", methods=["PUT", "DELETE"])
+def whatsapp_number():
+    """The app user's own number. Saving it needs their agreement; deleting it stops all messages."""
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    if request.method == "PUT" and data.get("agreed") is not True:
+        return jsonify({"detail": "Agree to get WhatsApp messages first"}), 400
+    try:
+        phone = whatsapp_service.save_phone(request.headers, str(data.get("phone") or "") if request.method == "PUT" else None)
+    except ValueError as e:
+        return jsonify({"detail": str(e)}), 400
+    return jsonify({"phone": phone})
 
 
 @astrologers_bp.route("", methods=["GET"])
@@ -73,3 +87,32 @@ def astrologer_login():
 def astrologer_profile():
     astrologer = current_astrologer()
     return jsonify(astrologer) if astrologer else (jsonify({"detail": "Please log in again"}), 401)
+
+
+@astrologers_bp.route("/contacts", methods=["GET"])
+def astrologer_contacts():
+    """App users who agreed to WhatsApp messages."""
+    if not current_astrologer():
+        return jsonify({"detail": "Please log in again"}), 401
+    return jsonify({"automatic": whatsapp_service.automatic(), "contacts": whatsapp_service.contacts()})
+
+
+@astrologers_bp.route("/contacts/<int:user_id>/whatsapp", methods=["POST"])
+def astrologer_whatsapp(user_id):
+    astrologer = current_astrologer()
+    if not astrologer:
+        return jsonify({"detail": "Please log in again"}), 401
+    return send_whatsapp(user_id, astrologer["name"], astrologer["id"])
+
+
+def send_whatsapp(user_id, sender, astrologer_id=None):
+    """Shared by the astrologer app and the admin panel."""
+    data = request.get_json(silent=True)
+    message = data.get("message") if isinstance(data, dict) else None
+    try:
+        result = whatsapp_service.send(user_id, message, sender, astrologer_id)
+    except ValueError as e:
+        return jsonify({"detail": str(e)}), 400
+    except whatsapp_service.NotSent as e:
+        return jsonify({"detail": str(e)}), 502
+    return jsonify(result) if result else (jsonify({"detail": "This person has turned off WhatsApp messages"}), 404)

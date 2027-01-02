@@ -264,7 +264,7 @@ def _iso(utc_text):
 def _user(row):
     profile = json.loads(row["profile"])
     return {"id": row["id"], "name": _name(profile, row["id"], row["device_id"]), "profile": profile,
-            "platform": row["platform"], "joined": _iso(row["first_seen"]), "last_active": _iso(row["last_seen"]),
+            "phone": row["phone"], "platform": row["platform"], "joined": _iso(row["first_seen"]), "last_active": _iso(row["last_seen"]),
             "active": row["last_seen"] >= _utc(timedelta(days=7))}
 
 

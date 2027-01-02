@@ -2,7 +2,7 @@
 from flask import Blueprint, redirect, render_template
 
 from app.api.v1.admin import signed_in
-from app.services import astrologer_service
+from app.services import astrologer_service, whatsapp_service
 
 admin_site_bp = Blueprint("admin_site", __name__)
 
@@ -14,6 +14,7 @@ PAGES = [
         ("dashboard", "Dashboard", "Overview of your astrology platform", "home"),
         ("users", "Users", "Everyone who has used the mobile app", "users"),
         ("astrologers", "Astrologers", "Add and manage your astrologers", "star"),
+        ("whatsapp", "WhatsApp", "Send WhatsApp messages to app users", "chat"),
         ("analytics", "User Analytics", "What people do in the mobile app", "grow"),
         ("kundli-reports", "Kundli Reports", "Charts made in the app, and your own", "kundli"),
         ("ai-calls", "AI Calls", "Usage and consultations", "call"),
@@ -36,6 +37,8 @@ def _show(template, page, **values):
 
 
 def _page_view(page):
+    if page["id"] == "whatsapp":
+        return lambda: _show("whatsapp", page, automatic=whatsapp_service.automatic())
     values = {"specialties": astrologer_service.SPECIALTIES, "languages": astrologer_service.LANGUAGES} if page["id"] == "astrologers" else {}
     return lambda: _show(page["id"], page, **values)
 

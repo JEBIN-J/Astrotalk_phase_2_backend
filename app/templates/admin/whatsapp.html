@@ -1,0 +1,23 @@
+{% extends "admin/base.html" %}
+{% block content %}
+<div class="stats" id="waStats"></div>
+<div class="wa-note">
+  <span class="wa-ico"><svg class="i" aria-hidden="true"><use href="#chat"/></svg></span>
+  <div><h2>{% if automatic %}Messages go straight to WhatsApp{% else %}Write here, send in WhatsApp{% endif %}</h2>
+    <p>{% if automatic %}Choose a person, write your message and send it.{% else %}Choose a person and write your message. WhatsApp opens with it ready, and you press send there.{% endif %}</p></div>
+</div>
+<div class="card" id="waHow" hidden>
+  <h2>How to get people's numbers</h2>
+  <ol class="wa-steps">
+    <li><b>Install the new app</b><span>The user opens the latest version of the mobile app.</span></li>
+    <li><b>They share their number</b><span>A WhatsApp box opens. They tap "Agree and continue".</span></li>
+    <li><b>You send a message</b><span>The Send message button appears on their card here.</span></li>
+  </ol>
+</div>
+<div class="card abar">
+  <div class="find"><svg class="i" aria-hidden="true"><use href="#find"/></svg><input id="waSearch" type="search" placeholder="Search name or number" aria-label="Search people"></div>
+  <div class="seg" id="waFilter" role="group" aria-label="Show">
+    <button type="button" data-show="" aria-pressed="true">All</button><button type="button" data-show="yes" aria-pressed="false">Ready</button><button type="button" data-show="no" aria-pressed="false">No number</button></div>
+</div>
+<div class="acards" id="waPeople"><p class="muted">Loading...</p></div>
+{% endblock %}

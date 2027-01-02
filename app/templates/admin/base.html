@@ -43,6 +43,17 @@
 </div>
 <div class="menu" id="menu" hidden></div>
 
+<dialog id="waBox" aria-labelledby="waTitle" style="max-width:520px">
+  <form id="waForm">
+    <div class="who"><span id="waFace"></span><div><h2 id="waTitle">WhatsApp message</h2><span class="muted" id="waTo"></span></div></div>
+    <label id="waWrite">Message<textarea name="message" id="waText" rows="6" minlength="2" maxlength="900" required></textarea></label>
+    <p class="msg" id="waMsg" role="status"></p>
+    <div style="display:flex;gap:10px;margin-top:16px"><button class="primary wa-send" id="waSend"><svg class="i" aria-hidden="true"><use href="#chat"/></svg>Send on WhatsApp</button><button type="button" class="all" id="waClose">Close</button></div>
+    <h3 style="margin:20px 0 4px">Earlier messages</h3>
+    <div class="feed" id="waPast"></div>
+  </form>
+</dialog>
+
 <script src="{{ url_for('static', filename='admin/admin.js') }}"></script>
 {% block scripts %}{% endblock %}
 </body>

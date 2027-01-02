@@ -6,7 +6,8 @@ from flask import Blueprint, current_app, jsonify, request, session
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from app.core.config import config
-from app.services import astrologer_service, usage_service
+from app.api.v1.usage import send_whatsapp
+from app.services import astrologer_service, usage_service, whatsapp_service
 
 admin_bp = Blueprint('admin', __name__)
 SESSION_SECONDS = 12 * 3600
@@ -76,6 +77,14 @@ def get_users():
 def get_user(user_id):
     user = usage_service.user_detail(user_id)
     return jsonify(user) if user else (jsonify({"status": "error", "message": "User not found"}), 404)
+
+
+@admin_bp.route("/users/<int:user_id>/whatsapp", methods=["GET", "POST"])
+def user_whatsapp(user_id):
+    """Messages sent to this person, or send a new one."""
+    if request.method == "POST":
+        return send_whatsapp(user_id, "AstroTalk")
+    return jsonify(whatsapp_service.history(user_id))
 
 
 @admin_bp.route("/analytics", methods=["GET"])

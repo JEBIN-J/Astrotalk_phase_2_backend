@@ -22,6 +22,12 @@ class Config:
     ADMIN_PASSWORD: str = os.getenv("ADMIN_PASSWORD", "admin123")
     # App usage and user details. Personal data: keep it out of git.
     USAGE_DB_PATH: str = os.getenv("USAGE_DB_PATH", os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "private", "usage.db"))
+    # WhatsApp Business (Meta Cloud API). Without these, sending opens WhatsApp on the sender's device.
+    WHATSAPP_TOKEN: str = os.getenv("WHATSAPP_TOKEN", "")
+    WHATSAPP_PHONE_ID: str = os.getenv("WHATSAPP_PHONE_ID", "")
+    WHATSAPP_TEMPLATE: str = os.getenv("WHATSAPP_TEMPLATE", "")
+    WHATSAPP_LANGUAGE: str = os.getenv("WHATSAPP_LANGUAGE", "en")
+    WHATSAPP_API_VERSION: str = os.getenv("WHATSAPP_API_VERSION", "v24.0")
     GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "")
 
 
